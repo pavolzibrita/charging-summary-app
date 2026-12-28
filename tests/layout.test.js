@@ -58,6 +58,8 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(dashboard, /ChartMergeStrategy\.MERGE_COLUMNS/);
     assert.match(dashboard, /pointSize/);
     assert.match(dashboard, /SpreadsheetApp\.flush\(\)/);
+    assert.doesNotMatch(dashboard, /setOption\('chartArea'/);
+    assert.doesNotMatch(dashboard, /setOption\('backgroundColor'/);
     assert.doesNotMatch(dashboard, /D3:E80/);
     assert.doesNotMatch(dashboard, /I3:I80/);
     assert.doesNotMatch(dashboard, /P3:P120/);
@@ -78,6 +80,22 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(dashboard, /ARRAY_CONSTRAIN\(SORT\(FILTER\(Metrics!X4:AE,Metrics!X4:X<>""\),1,FALSE\),12,8\)/);
     assert.doesNotMatch(dashboard, /Metrics!X4:AE87/);
     assert.match(dashboard, /DASHBOARD_CHART_START_ROW = 17/);
+  });
+
+  it('computes Spend to Date per odometer snapshot with BYROW', () => {
+    const sheet = readSrc('sheet.js');
+    assert.match(sheet, /getRange\('S4'\)\.setFormula\(/);
+    assert.match(sheet, /BYROW\(P4:P120,LAMBDA\(dt,IF\(dt="",IFERROR\(1\/0\),SUMIFS\(Sessions!K2:K/);
+    assert.doesNotMatch(sheet, /ARRAYFORMULA\(IF\(P4:P="",IFERROR\(1\/0\),SUMIFS\(Sessions!K2:K/);
+  });
+
+  it('spills Range at Target and Range at 100% with ARRAYFORMULA blanks', () => {
+    const sheet = readSrc('sheet.js');
+    assert.match(sheet, /getRange\('U4'\)\.setFormula\(/);
+    assert.match(sheet, /ARRAYFORMULA\(IF\(FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)="",IFERROR\(1\/0\),IF\(FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)<=0,IFERROR\(1\/0\),FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)\*B12\/100\)\)\)/);
+    assert.match(sheet, /getRange\('V4'\)\.setFormula\(/);
+    assert.match(sheet, /ARRAYFORMULA\(IF\(FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)="",IFERROR\(1\/0\),IF\(FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)<=0,IFERROR\(1\/0\),FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)\)\)\)/);
+    assert.doesNotMatch(sheet, /FILTER\(Odometer!G2:G,Odometer!C2:C<>""\)\*B12\/100,\)/);
   });
 
   it('suppresses the Top Stations QUERY header and computes Avg \\$/kWh', () => {
