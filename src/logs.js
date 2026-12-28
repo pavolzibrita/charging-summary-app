@@ -15,7 +15,7 @@ var LOG_HEADERS = [
 ];
 
 var LOG_LEVELS = ['INFO', 'WARN', 'ERROR'];
-var LOG_SOURCES = ['tesla', 'chargehub', 'sync', 'sheet'];
+var LOG_SOURCES = ['tesla', 'chargehub', 'sync', 'sheet', 'migrate'];
 var LOG_RETENTION_DAYS = 60;
 var WAKE_COOLDOWN_HOURS = 6;
 var HOURLY_ODOMETER_DEDUPE_HOURS = 6;

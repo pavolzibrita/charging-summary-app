@@ -12,6 +12,7 @@ function onOpen() {
     .addItem('Sync Tesla', 'syncTesla')
     .addItem('Sync Odometer Now', 'syncOdometer')
     .addSeparator()
+    .addItem('Fix dates and Tesla tax', 'migrateDataFixes')
     .addItem('Set up sheet', 'setupSheet')
     .addItem('Install daily trigger', 'installTriggers')
     .addItem('Remove triggers', 'removeTriggers')

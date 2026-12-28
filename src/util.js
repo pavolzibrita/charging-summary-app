@@ -116,12 +116,73 @@ function parseDateTime(value) {
 }
 
 /**
- * Format a Date as YYYY-MM-DD in UTC. Sheet formulas treat the Date column as a date.
- * @param {Date} date
+ * Resolve the IANA timezone used for Session and Odometer Date columns.
+ * An explicit value wins; otherwise TIMEZONE / spreadsheet / script timezone.
+ * @param {string=} tz
  * @return {string}
  */
-function toIsoDate(date) {
-  if (!date) return '';
+function resolveTimeZone(tz) {
+  if (tz) return String(tz);
+  if (typeof getConfig === 'function') {
+    try {
+      var config = getConfig();
+      if (config && config.timezone) return String(config.timezone);
+    } catch (err) {
+      // Config may be unavailable during first-time setup.
+    }
+  }
+  return 'America/Toronto';
+}
+
+/**
+ * Format a Date as YYYY-MM-DD in the configured timezone.
+ * Apps Script uses Utilities.formatDate; Node tests use Intl.
+ * Pass tz='UTC' for calendar dates that were constructed as UTC midnight.
+ * @param {Date|string} date
+ * @param {string=} tz
+ * @return {string}
+ */
+function toIsoDate(date, tz) {
+  var parsed = parseDateTime(date);
+  if (!parsed) return '';
+  var timeZone = resolveTimeZone(tz);
+
+  if (typeof Utilities !== 'undefined' && typeof Utilities.formatDate === 'function') {
+    try {
+      return Utilities.formatDate(parsed, timeZone, 'yyyy-MM-dd');
+    } catch (err) {
+      // Fall through to the Intl formatter used by Node tests.
+    }
+  }
+
+  return formatIsoDateInTimeZone_(parsed, timeZone);
+}
+
+/**
+ * Pure-JS YYYY-MM-DD formatter for a timezone.
+ * @param {Date} date
+ * @param {string} timeZone
+ * @return {string}
+ */
+function formatIsoDateInTimeZone_(date, timeZone) {
+  try {
+    var parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(date);
+    var map = {};
+    for (var i = 0; i < parts.length; i++) {
+      map[parts[i].type] = parts[i].value;
+    }
+    if (map.year && map.month && map.day) {
+      return map.year + '-' + map.month + '-' + map.day;
+    }
+  } catch (err) {
+    // Invalid timezone: fall back to UTC so a bad property cannot crash sync.
+  }
+
   var y = date.getUTCFullYear();
   var m = ('0' + (date.getUTCMonth() + 1)).slice(-2);
   var d = ('0' + date.getUTCDate()).slice(-2);
@@ -194,6 +255,7 @@ if (typeof module !== 'undefined' && module.exports) {
     stableHash: stableHash,
     htmlToText: htmlToText,
     parseDateTime: parseDateTime,
+    resolveTimeZone: resolveTimeZone,
     toIsoDate: toIsoDate,
     durationMinutes: durationMinutes,
     parseBoolean: parseBoolean,

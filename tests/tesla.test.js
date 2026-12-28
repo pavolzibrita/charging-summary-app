@@ -27,6 +27,23 @@ describe('Tesla history and vehicle parsing', () => {
     assert.match(first.address, /Example Road/);
     assert.equal(first.sourceRef, 'INV-9001001.pdf');
     assert.equal(first.currency, 'CAD');
+    assert.equal(first.date, '2026-03-16');
+  });
+
+  it('splits Tesla tax from netDue when totalDue equals totalBase', () => {
+    const sessions = tesla.parseTeslaChargingHistory(fixtureJson('tesla-history-netdue.json'));
+    assert.equal(sessions.length, 1);
+    const session = sessions[0];
+    assert.equal(session.sessionId, 'tesla-9002001');
+    assert.equal(session.chargingCost, 20.38);
+    assert.equal(session.tax, 2.65);
+    assert.equal(session.totalCost, 23.03);
+    assert.equal(session.date, '2026-12-31');
+    assert.deepEqual(tesla.teslaFeeAmounts_({
+      netDue: 20.38,
+      totalDue: 23.03,
+      totalBase: 23.03
+    }), { preTax: 20.38, tax: 2.65, totalDue: 23.03 });
   });
 
   it('merges NA and EU history by session id', () => {

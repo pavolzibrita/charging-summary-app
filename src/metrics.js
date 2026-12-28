@@ -395,7 +395,7 @@ function monthEndDate_(monthKey) {
   var year = Number(parts[0]);
   var month = Number(parts[1]);
   var end = new Date(Date.UTC(year, month, 0));
-  return toIsoDate(end);
+  return toIsoDate(end, 'UTC');
 }
 
 /**

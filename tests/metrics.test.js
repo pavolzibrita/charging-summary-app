@@ -179,6 +179,7 @@ describe('configuration', () => {
     const defaults = config.getConfig({});
     assert.equal(defaults.currency, 'CAD');
     assert.equal(defaults.timezone, 'America/Toronto');
+    assert.equal(config.getConfig({ TIMEZONE: 'America/Vancouver' }).timezone, 'America/Vancouver');
     assert.equal(defaults.chargeHubEnabled, true);
     assert.equal(defaults.teslaEnabled, false);
     assert.equal(defaults.teslaAllowWake, false);
