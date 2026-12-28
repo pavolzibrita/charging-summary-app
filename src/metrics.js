@@ -26,21 +26,36 @@ function efficiencyKwhPer100Km(energyKwh, distanceKm) {
 }
 
 /**
+ * Normalize a battery % reading to a 0..1 fraction.
+ * Tesla API writes 0..100 (80, 29). Google Sheets stores a typed
+ * percent such as 80% as 0.8. Values greater than 1 are treated as
+ * 0..100; values at or below 1 are already fractions.
+ * @param {number} batteryPct
+ * @return {number|null}
+ */
+function normalizeBatteryFraction(batteryPct) {
+  var val = toNumber(batteryPct);
+  if (val === null) return null;
+  return val > 1 ? val / 100 : val;
+}
+
+/**
  * Net pack energy implied by the change in battery %.
  * Positive values mean the pack finished lower than it started, so that
  * stored energy was consumed in addition to billed charging.
  * Missing battery % or pack size falls back to 0.
+ * Accepts either 0..100 (Tesla) or 0..1 (Sheets percent) inputs.
  * @param {number} firstBatteryPct
  * @param {number} latestBatteryPct
  * @param {number} usablePackKwh
  * @return {number}
  */
 function netBatteryDeltaKwh(firstBatteryPct, latestBatteryPct, usablePackKwh) {
-  var first = toNumber(firstBatteryPct);
-  var latest = toNumber(latestBatteryPct);
+  var first = normalizeBatteryFraction(firstBatteryPct);
+  var latest = normalizeBatteryFraction(latestBatteryPct);
   var pack = toNumber(usablePackKwh);
   if (first === null || latest === null || pack === null) return 0;
-  return (first - latest) / 100 * pack;
+  return (first - latest) * pack;
 }
 
 /**
@@ -667,6 +682,7 @@ if (typeof module !== 'undefined' && module.exports) {
     efficiencyKwhPer100Km: efficiencyKwhPer100Km,
     impliedHundredPercentRangeKm: impliedHundredPercentRangeKm,
     estimatedRangeAtPct: estimatedRangeAtPct,
+    normalizeBatteryFraction: normalizeBatteryFraction,
     netBatteryDeltaKwh: netBatteryDeltaKwh,
     batteryAdjustedEnergyKwh: batteryAdjustedEnergyKwh,
     realWorldRangeAt100Km: realWorldRangeAt100Km,
