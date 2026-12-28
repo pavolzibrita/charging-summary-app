@@ -3,7 +3,9 @@
  *
  * - Refreshes OAuth tokens and immediately stores any rotated refresh_token.
  * - TESLA_REGION=auto queries both NA and EU and merges sessions by sessionId.
- * - vehicle_data is requested only while the car is online, unless wake is allowed.
+ * - vehicle_data is requested while the car is online.
+ * - Sleeping cars are woken only when TESLA_WAKE_FOR_ODOMETER is true, or when
+ *   the latest odometer row is older than TESLA_WAKE_STALE_HOURS (default 72).
  * - Sleeping cars can still contribute a cached snapshot without being woken.
  */
 
@@ -236,6 +238,14 @@ function refreshTeslaAccessToken(config) {
   if (result.json.refresh_token && result.json.refresh_token !== config.teslaRefreshToken) {
     setScriptProperty('TESLA_REFRESH_TOKEN', result.json.refresh_token);
     config.teslaRefreshToken = result.json.refresh_token;
+    if (typeof emitLog_ === 'function') {
+      emitLog_(config.logContext || null, {
+        level: 'INFO',
+        source: 'tesla',
+        event: 'token_refresh',
+        message: 'Tesla refresh token rotated and stored in Script Properties.'
+      });
+    }
   }
 
   return result.json.access_token;
@@ -284,9 +294,20 @@ function fetchTeslaHistoryForRegion_(base, accessToken, vin) {
   return sessions;
 }
 
-function listTeslaVehicles_(base, accessToken) {
+function listTeslaVehicles_(base, accessToken, ctx) {
   var result = teslaGet_(base, '/api/1/vehicles', accessToken);
-  if (result.code < 200 || result.code >= 300 || !result.json) return [];
+  if (result.code < 200 || result.code >= 300 || !result.json) {
+    if (typeof emitLog_ === 'function') {
+      emitLog_(ctx, {
+        level: 'WARN',
+        source: 'tesla',
+        event: 'sync_error',
+        message: 'Tesla vehicle list request failed.',
+        details: 'HTTP ' + result.code
+      });
+    }
+    return [];
+  }
   return result.json.response || [];
 }
 
@@ -302,39 +323,147 @@ function pickTeslaVehicle_(vehicles, vin) {
   return vehicles[0];
 }
 
-function fetchTeslaVehicleData_(base, accessToken, vehicle, allowWake) {
-  var key = vehicle.vin || vehicle.id_s || vehicle.id;
+function teslaVehicleKey_(vehicle) {
+  if (!vehicle) return '';
+  return vehicle.id_s || vehicle.id || vehicle.vin || '';
+}
+
+function teslaSleep_(ms) {
+  if (typeof Utilities !== 'undefined' && Utilities.sleep) {
+    Utilities.sleep(ms);
+  }
+}
+
+function waitForTeslaOnline_(base, accessToken, vehicle, timeoutMs) {
+  var key = teslaVehicleKey_(vehicle);
+  if (!key) return false;
+  var deadline = Date.now() + (timeoutMs || 30000);
+  while (Date.now() < deadline) {
+    teslaSleep_(2000);
+    var result = teslaGet_(base, '/api/1/vehicles/' + encodeURIComponent(key), accessToken);
+    var state = result.json && result.json.response && result.json.response.state;
+    if (String(state || '').toLowerCase() === 'online') return true;
+  }
+  return false;
+}
+
+function wakeTeslaVehicle_(base, accessToken, vehicle, ctx, decision) {
+  var key = teslaVehicleKey_(vehicle);
+  var elapsed = decision && decision.elapsedHours != null
+    ? roundTo(decision.elapsedHours, 1)
+    : null;
+  var reason = (decision && decision.reason) || 'odometer sync';
+  var message = reason;
+  if (elapsed !== null) message += ' after ' + elapsed + 'h';
+
+  var wake = teslaHttp_(base + '/api/1/vehicles/' + encodeURIComponent(key) + '/wake_up', {
+    method: 'post',
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  var wakeState = wake.json && wake.json.response && wake.json.response.state;
+  var online = String(wakeState || '').toLowerCase() === 'online';
+  if (!online && wake.code >= 200 && wake.code < 300) {
+    online = waitForTeslaOnline_(base, accessToken, vehicle, 30000);
+  }
+
+  if (typeof emitLog_ === 'function') {
+    emitLog_(ctx, {
+      level: online ? 'INFO' : 'WARN',
+      source: 'tesla',
+      event: 'wake_up',
+      message: online ? message : ('Wake failed or timed out: ' + message),
+      details: 'HTTP ' + wake.code
+    });
+  }
+  if (ctx) ctx.lastWakeAt = new Date();
+  if (online) vehicle.state = 'online';
+  return online;
+}
+
+function fetchTeslaVehicleData_(base, accessToken, vehicle, ctx) {
+  var key = teslaVehicleKey_(vehicle);
   if (!key) return null;
   var state = String(vehicle.state || '').toLowerCase();
+  var config = (ctx && ctx.config) || {};
 
   if (state !== 'online') {
-    var cached = teslaGet_(base, '/api/1/vehicles/' + encodeURIComponent(key) + '/vehicle_data_cached', accessToken);
-    if (cached.code >= 200 && cached.code < 300 && cached.json) {
-      return cached.json;
-    }
-    if (!allowWake) return null;
-    teslaHttp_(base + '/api/1/vehicles/' + encodeURIComponent(key) + '/wake_up', {
-      method: 'post',
-      headers: { Authorization: 'Bearer ' + accessToken }
+    var latest = ctx && ctx.latestOdometer;
+    var decision = shouldWakeForOdometer({
+      vehicleState: state,
+      wakeForOdometer: !!config.teslaWakeForOdometer,
+      staleHours: config.teslaWakeStaleHours,
+      latestOdometerAt: latest && latest.timestamp,
+      lastWakeAt: ctx && ctx.lastWakeAt,
+      now: (ctx && ctx.now) || new Date()
     });
+
+    if (decision.wake) {
+      var woke = wakeTeslaVehicle_(base, accessToken, vehicle, ctx, decision);
+      if (!woke) return null;
+    } else {
+      var cached = teslaGet_(base, '/api/1/vehicles/' + encodeURIComponent(key) + '/vehicle_data_cached', accessToken);
+      if (cached.code >= 200 && cached.code < 300 && cached.json) {
+        return cached.json;
+      }
+      return null;
+    }
   }
 
   var live = teslaGet_(base, '/api/1/vehicles/' + encodeURIComponent(key) + '/vehicle_data', accessToken, {
     endpoints: 'charge_state;vehicle_state'
   });
   if (live.code >= 200 && live.code < 300) return live.json;
+  if (typeof emitLog_ === 'function') {
+    emitLog_(ctx, {
+      level: 'WARN',
+      source: 'tesla',
+      event: 'sync_error',
+      message: 'Tesla vehicle_data request failed.',
+      details: 'HTTP ' + live.code
+    });
+  }
   return null;
+}
+
+function refreshTeslaAccessTokenForCtx_(ctx) {
+  var config = ctx.config;
+  config.logContext = ctx;
+  try {
+    var accessToken = ctx.teslaAccessToken || refreshTeslaAccessToken(config);
+    ctx.teslaAccessToken = accessToken;
+    return accessToken;
+  } catch (err) {
+    if (typeof emitLog_ === 'function') {
+      emitLog_(ctx, {
+        level: 'ERROR',
+        source: 'tesla',
+        event: 'token_refresh',
+        message: 'Tesla token refresh failed.',
+        details: redactLogText(err && err.message ? err.message : err)
+      });
+    }
+    throw err;
+  }
 }
 
 function syncTeslaSessions(ctx) {
   var config = ctx.config;
-  var accessToken = ctx.teslaAccessToken || refreshTeslaAccessToken(config);
-  ctx.teslaAccessToken = accessToken;
+  var accessToken = refreshTeslaAccessTokenForCtx_(ctx);
   var lists = teslaRegionBases(config.teslaRegion).map(function (base) {
     try {
       return fetchTeslaHistoryForRegion_(base, accessToken, config.teslaVin);
     } catch (err) {
-      Logger.log('Tesla history skipped for ' + base + ': ' + err);
+      if (typeof emitLog_ === 'function') {
+        emitLog_(ctx, {
+          level: 'WARN',
+          source: 'tesla',
+          event: 'sync_error',
+          message: 'Tesla charging history skipped for one region.',
+          details: redactLogText(err && err.message ? err.message : err)
+        });
+      } else if (typeof Logger !== 'undefined') {
+        Logger.log('Tesla history skipped for a region.');
+      }
       return [];
     }
   });
@@ -343,14 +472,13 @@ function syncTeslaSessions(ctx) {
 
 function syncTeslaOdometer(ctx) {
   var config = ctx.config;
-  var accessToken = ctx.teslaAccessToken || refreshTeslaAccessToken(config);
-  ctx.teslaAccessToken = accessToken;
+  var accessToken = refreshTeslaAccessTokenForCtx_(ctx);
   var snapshots = [];
   teslaRegionBases(config.teslaRegion).forEach(function (base) {
-    var vehicles = listTeslaVehicles_(base, accessToken);
+    var vehicles = listTeslaVehicles_(base, accessToken, ctx);
     var vehicle = pickTeslaVehicle_(vehicles, config.teslaVin);
     if (!vehicle) return;
-    var data = fetchTeslaVehicleData_(base, accessToken, vehicle, config.teslaAllowWake);
+    var data = fetchTeslaVehicleData_(base, accessToken, vehicle, ctx);
     var snapshot = parseTeslaVehicleSnapshot(vehicle, data, {
       fallbackPackKwh: config.defaultUsablePackKwh
     });

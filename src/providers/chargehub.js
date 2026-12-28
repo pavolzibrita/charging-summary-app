@@ -327,6 +327,13 @@ function syncChargeHubSessions(ctx) {
       if (parsed) {
         parsed.currency = parsed.currency || config.currency;
         sessions.push(parsed);
+      } else if (typeof emitLog_ === 'function' && /charging session receipt/i.test(String(message.getSubject() || ''))) {
+        emitLog_(ctx, {
+          level: 'WARN',
+          source: 'chargehub',
+          event: 'parse_warn',
+          message: 'ChargeHub receipt could not be parsed.'
+        });
       }
     });
     if (!alreadyLabeled && label) {
