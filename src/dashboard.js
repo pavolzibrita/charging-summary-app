@@ -340,8 +340,6 @@ function insertUsageCharts_(dashboard) {
       .setOption('legend', { position: 'bottom' })
       .setOption('width', 520)
       .setOption('height', 280)
-      .setOption('backgroundColor', '#ffffff')
-      .setOption('chartArea', { left: 60, top: 40, width: '80%', height: '70%' })
       .setOption('useFirstColumnAsDomain', true)
       .setOption('treatLabelsAsText', false)
       .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)

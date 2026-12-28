@@ -201,11 +201,15 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('Q4').setFormula('=IFERROR(FILTER(Odometer!C2:C,Odometer!C2:C<>""),)');
   sheet.getRange('R4').setFormula('=IFERROR(ARRAYFORMULA(IF(Q4:Q="",IFERROR(1/0),Q4:Q-MIN(FILTER(Odometer!C2:C,Odometer!C2:C<>"")))),IFERROR(1/0))');
   sheet.getRange('S4').setFormula(
-    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(ARRAYFORMULA(IF(P4:P="",IFERROR(1/0),SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&P4:P))),IFERROR(1/0)))'
+    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(P4:P120,LAMBDA(dt,IF(dt="",IFERROR(1/0),SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt)))),IFERROR(1/0)))'
   );
   sheet.getRange('T4').setFormula('=IFERROR(ARRAYFORMULA(IF(P4:P="",IFERROR(1/0),IF(NOT(ISNUMBER(R4:R)),IFERROR(1/0),IF(R4:R=0,IFERROR(1/0),S4:S/R4:R)))),)');
-  sheet.getRange('U4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>"")*B12/100,)');
-  sheet.getRange('V4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>""),)');
+  sheet.getRange('U4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(FILTER(Odometer!G2:G,Odometer!C2:C<>"")="",IFERROR(1/0),IF(FILTER(Odometer!G2:G,Odometer!C2:C<>"")<=0,IFERROR(1/0),FILTER(Odometer!G2:G,Odometer!C2:C<>"")*B12/100))),)'
+  );
+  sheet.getRange('V4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(FILTER(Odometer!G2:G,Odometer!C2:C<>"")="",IFERROR(1/0),IF(FILTER(Odometer!G2:G,Odometer!C2:C<>"")<=0,IFERROR(1/0),FILTER(Odometer!G2:G,Odometer!C2:C<>"")))),)'
+  );
 
   // Monthly summary. Columns X-AE are reserved for this spill only.
   sheet.getRange('X2').setValue('Monthly Summary');
