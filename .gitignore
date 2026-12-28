@@ -1,0 +1,27 @@
+# Local clasp / Apps Script credentials — never commit these
+.clasp.json
+.clasprc.json
+.env
+.env.*
+!.env.example
+
+# Dependencies and tooling
+node_modules/
+npm-debug.log*
+.npm/
+
+# Secrets and key material
+private-key.pem
+*.pem
+!docs/**/*.pem.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Test / coverage leftovers
+coverage/
+.nyc_output/

@@ -1,0 +1,18 @@
+{
+  "response": {
+    "vin": "00000000-0000-0000-0000-000000000000",
+    "state": "online",
+    "charge_state": {
+      "battery_level": 64,
+      "charge_limit_soc": 80,
+      "battery_range": 180.5,
+      "charge_energy_added": 12.4,
+      "charge_miles_added_rated": 48.0,
+      "energy_remaining": 48.0
+    },
+    "vehicle_state": {
+      "odometer": 12500.0,
+      "timestamp": 1773662400000
+    }
+  }
+}

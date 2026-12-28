@@ -1,0 +1,59 @@
+name: Deploy Apps Script
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  clasp-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Detect clasp secrets
+        id: secrets
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASP_RC_JSON" ] || [ -z "$CLASP_SCRIPT_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "CLASP_RC_JSON and/or CLASP_SCRIPT_ID are not set; skipping deploy."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js
+        if: steps.secrets.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install clasp
+        if: steps.secrets.outputs.configured == 'true'
+        run: npm install
+
+      - name: Write clasp credentials
+        if: steps.secrets.outputs.configured == 'true'
+        env:
+          CLASP_RC_JSON: ${{ secrets.CLASP_RC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+        run: |
+          printf '%s\n' "$CLASP_RC_JSON" > "$HOME/.clasprc.json"
+          cat > .clasp.json <<EOF
+          {
+            "scriptId": "$CLASP_SCRIPT_ID",
+            "rootDir": ".",
+            "scriptExtensions": [".js", ".gs"],
+            "htmlExtensions": [".html"],
+            "jsonExtensions": [".json"],
+            "skipSubdirectories": false
+          }
+          EOF
+
+      - name: Push to Apps Script
+        if: steps.secrets.outputs.configured == 'true'
+        run: npx clasp push --force

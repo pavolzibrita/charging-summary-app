@@ -1,0 +1,15 @@
+Charging Session Receipt
+
+Session ID: CH-FREE-9
+Date: 2026-04-02
+Start Time: 2026-04-02 09:05
+Duration: 1 hour 10 minutes
+Energy: 16.2 kWh
+Station: Community Centre Level 2
+Address: 20 Sample Avenue, Sample City
+
+Activation Fee: $0.00
+Charging Cost: $0.00
+Idle Fee: $0.00
+Tax: $0.00
+Total: $0.00

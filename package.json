@@ -1,0 +1,20 @@
+{
+  "name": "charging-summary-app",
+  "version": "1.0.0",
+  "description": "Open-source Google Apps Script tracker that syncs EV charging sessions and odometer snapshots into a Google Sheet.",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "push": "clasp push",
+    "open": "clasp open",
+    "logs": "clasp logs",
+    "login": "clasp login"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}

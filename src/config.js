@@ -1,0 +1,145 @@
+/**
+ * Configuration loaded from Apps Script Script Properties.
+ * Never hard-code spreadsheet IDs, tokens, VINs, or email addresses here.
+ */
+
+var CONFIG_DEFAULTS = {
+  TIMEZONE: 'America/Toronto',
+  CURRENCY: 'CAD',
+  CHARGEHUB_ENABLED: 'true',
+  CHARGEHUB_GMAIL_QUERY: 'from:passport@chargehub.com subject:"Charging Session Receipt"',
+  CHARGEHUB_PROCESSED_LABEL: 'ChargingSummary/Processed',
+  TESLA_ENABLED: 'false',
+  TESLA_REGION: 'auto',
+  TESLA_ALLOW_WAKE: 'false',
+  TARGET_CHARGE_LIMIT_PCT: '80'
+};
+
+var CONFIG_KEYS = [
+  'SPREADSHEET_ID',
+  'TIMEZONE',
+  'CURRENCY',
+  'CHARGEHUB_ENABLED',
+  'CHARGEHUB_GMAIL_QUERY',
+  'CHARGEHUB_PROCESSED_LABEL',
+  'TESLA_ENABLED',
+  'TESLA_CLIENT_ID',
+  'TESLA_CLIENT_SECRET',
+  'TESLA_REFRESH_TOKEN',
+  'TESLA_REGION',
+  'TESLA_VIN',
+  'TESLA_ALLOW_WAKE',
+  'DEFAULT_USABLE_PACK_KWH',
+  'TARGET_CHARGE_LIMIT_PCT'
+];
+
+/**
+ * Read a property bag. In Apps Script this is Script Properties; tests can inject a map.
+ * @param {Object=} override
+ * @return {Object}
+ */
+function readRawProperties(override) {
+  if (override) return override;
+  if (typeof PropertiesService === 'undefined') return {};
+  return PropertiesService.getScriptProperties().getProperties() || {};
+}
+
+/**
+ * Build the runtime config object.
+ * @param {Object=} override
+ * @return {Object}
+ */
+function getConfig(override) {
+  var raw = readRawProperties(override);
+  var timezone = raw.TIMEZONE || CONFIG_DEFAULTS.TIMEZONE;
+  if (!raw.TIMEZONE && typeof SpreadsheetApp !== 'undefined') {
+    try {
+      var ss = getSpreadsheet();
+      if (ss) timezone = ss.getSpreadsheetTimeZone() || timezone;
+    } catch (err) {
+      // Spreadsheet may not be bound yet during first-time setup.
+    }
+  }
+
+  return {
+    spreadsheetId: raw.SPREADSHEET_ID || '',
+    timezone: timezone,
+    currency: raw.CURRENCY || CONFIG_DEFAULTS.CURRENCY,
+    chargeHubEnabled: parseBoolean(raw.CHARGEHUB_ENABLED, true),
+    chargeHubGmailQuery: raw.CHARGEHUB_GMAIL_QUERY || CONFIG_DEFAULTS.CHARGEHUB_GMAIL_QUERY,
+    chargeHubProcessedLabel: raw.CHARGEHUB_PROCESSED_LABEL || CONFIG_DEFAULTS.CHARGEHUB_PROCESSED_LABEL,
+    teslaEnabled: parseBoolean(raw.TESLA_ENABLED, false),
+    teslaClientId: raw.TESLA_CLIENT_ID || '',
+    teslaClientSecret: raw.TESLA_CLIENT_SECRET || '',
+    teslaRefreshToken: raw.TESLA_REFRESH_TOKEN || '',
+    teslaRegion: String(raw.TESLA_REGION || CONFIG_DEFAULTS.TESLA_REGION).toLowerCase(),
+    teslaVin: raw.TESLA_VIN || '',
+    teslaAllowWake: parseBoolean(raw.TESLA_ALLOW_WAKE, false),
+    defaultUsablePackKwh: toNumber(raw.DEFAULT_USABLE_PACK_KWH),
+    targetChargeLimitPct: toNumber(raw.TARGET_CHARGE_LIMIT_PCT) || 80
+  };
+}
+
+/**
+ * Validate configuration and return { ok, errors, warnings }.
+ * @param {Object=} override
+ * @return {{ok: boolean, errors: string[], warnings: string[]}}
+ */
+function validateConfig(override) {
+  var config = getConfig(override);
+  var errors = [];
+  var warnings = [];
+
+  if (!config.chargeHubEnabled && !config.teslaEnabled) {
+    errors.push('Enable at least one provider: CHARGEHUB_ENABLED or TESLA_ENABLED.');
+  }
+
+  if (config.teslaEnabled) {
+    if (!config.teslaClientId) errors.push('TESLA_CLIENT_ID is required when TESLA_ENABLED is true.');
+    if (!config.teslaRefreshToken) errors.push('TESLA_REFRESH_TOKEN is required when TESLA_ENABLED is true.');
+    if (['auto', 'na', 'eu'].indexOf(config.teslaRegion) === -1) {
+      errors.push('TESLA_REGION must be auto, na, or eu.');
+    }
+    if (!config.teslaClientSecret) {
+      warnings.push('TESLA_CLIENT_SECRET is empty. Token refresh follows the public Tesla example and may still succeed.');
+    }
+  }
+
+  if (config.targetChargeLimitPct <= 0 || config.targetChargeLimitPct > 100) {
+    errors.push('TARGET_CHARGE_LIMIT_PCT must be between 1 and 100.');
+  }
+
+  if (!config.spreadsheetId && typeof SpreadsheetApp !== 'undefined') {
+    try {
+      if (!SpreadsheetApp.getActiveSpreadsheet()) {
+        warnings.push('SPREADSHEET_ID is empty and this script is not container-bound.');
+      }
+    } catch (err) {
+      warnings.push('SPREADSHEET_ID is empty and no active spreadsheet is available.');
+    }
+  }
+
+  return { ok: errors.length === 0, errors: errors, warnings: warnings, config: config };
+}
+
+/**
+ * Persist a Script Property. Used when Tesla rotates the refresh token.
+ * @param {string} key
+ * @param {string} value
+ */
+function setScriptProperty(key, value) {
+  if (typeof PropertiesService === 'undefined') {
+    throw new Error('PropertiesService is only available in Apps Script.');
+  }
+  PropertiesService.getScriptProperties().setProperty(key, value);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    CONFIG_DEFAULTS: CONFIG_DEFAULTS,
+    CONFIG_KEYS: CONFIG_KEYS,
+    getConfig: getConfig,
+    validateConfig: validateConfig,
+    readRawProperties: readRawProperties
+  };
+}

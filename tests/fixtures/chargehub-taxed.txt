@@ -1,0 +1,15 @@
+Charging Session Receipt
+
+Receipt ID: CH-10041
+Date: 2026-03-15
+Start Time: 2026-03-15 14:32
+Duration: 42 minutes
+Energy: 28.450 kWh
+Station: Example Plaza Charger
+Address: 100 Example Street, Sample City
+
+Activation Fee: $1.25
+Charging Cost: $12.80
+Idle Fee: $0.00
+Tax: $1.83
+Total: $15.88
