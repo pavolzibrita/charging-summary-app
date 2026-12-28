@@ -2,13 +2,14 @@
  * Spreadsheet layout, setup, and append-only sync writers.
  *
  * Tabs, in order:
- *   Dashboard, Sessions, Odometer, Metrics
+ *   Dashboard, Sessions, Odometer, Metrics, Logs
  */
 
 var SHEET_DASHBOARD = 'Dashboard';
 var SHEET_SESSIONS = 'Sessions';
 var SHEET_ODOMETER = 'Odometer';
 var SHEET_METRICS = 'Metrics';
+var SHEET_LOGS = 'Logs';
 
 var SESSION_HEADERS = [
   'Session ID',
@@ -59,7 +60,7 @@ function getOrCreateSheet_(ss, name) {
 }
 
 function ensureSheetOrder_(ss) {
-  var names = [SHEET_DASHBOARD, SHEET_SESSIONS, SHEET_ODOMETER, SHEET_METRICS];
+  var names = [SHEET_DASHBOARD, SHEET_SESSIONS, SHEET_ODOMETER, SHEET_METRICS, SHEET_LOGS];
   names.forEach(function (name, index) {
     var sheet = getOrCreateSheet_(ss, name);
     ss.setActiveSheet(sheet);
@@ -77,8 +78,8 @@ function writeHeaders_(sheet, headers) {
 }
 
 /**
- * Create or refresh the four tabs, Metrics formulas, and Dashboard chrome.
- * Existing Sessions / Odometer rows are preserved.
+ * Create or refresh the sheet tabs, Metrics formulas, and Dashboard chrome.
+ * Existing Sessions / Odometer / Logs rows are preserved.
  */
 function setupSheet() {
   var ss = getSpreadsheet();
@@ -87,6 +88,7 @@ function setupSheet() {
   var sessions = ss.getSheetByName(SHEET_SESSIONS);
   var odometer = ss.getSheetByName(SHEET_ODOMETER);
   var metrics = ss.getSheetByName(SHEET_METRICS);
+  var logs = ss.getSheetByName(SHEET_LOGS);
 
   writeHeaders_(sessions, SESSION_HEADERS);
   sessions.getRange('Q1').setValue('Week Start');
@@ -102,6 +104,14 @@ function setupSheet() {
   odometer.getRange('B2:B').setNumberFormat('yyyy-mm-dd');
   sessions.autoResizeColumns(1, SESSION_HEADERS.length);
   odometer.autoResizeColumns(1, ODOMETER_HEADERS.length);
+  writeHeaders_(logs, LOG_HEADERS);
+  logs.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  logs.setColumnWidth(1, 170);
+  logs.setColumnWidth(2, 80);
+  logs.setColumnWidth(3, 110);
+  logs.setColumnWidth(4, 130);
+  logs.setColumnWidth(5, 360);
+  logs.setColumnWidth(6, 280);
 
   writeMetricsFormulas_(metrics);
   SpreadsheetApp.flush();
@@ -474,7 +484,8 @@ function sortSessionsSheet_(sheet) {
  * @param {Array<Object>} snapshots
  * @return {number}
  */
-function appendNewOdometerSnapshots(ss, snapshots) {
+function appendNewOdometerSnapshots(ss, snapshots, options) {
+  options = options || {};
   var sheet = ss.getSheetByName(SHEET_ODOMETER);
   var last = sheet.getLastRow();
   var existingKeys = [];
@@ -485,6 +496,12 @@ function appendNewOdometerSnapshots(ss, snapshots) {
     });
   }
   var fresh = filterNewOdometerSnapshots(snapshots, existingKeys);
+  if (options.skipNearDuplicates) {
+    var latest = typeof readLatestOdometerSnapshot_ === 'function'
+      ? readLatestOdometerSnapshot_(ss)
+      : null;
+    fresh = filterNearDuplicateOdometerSnapshots(fresh, latest, options.now || new Date());
+  }
   if (!fresh.length) return 0;
   var start = Math.max(sheet.getLastRow() + 1, 2);
   sheet.getRange(start, 1, fresh.length, ODOMETER_HEADERS.length).setValues(fresh.map(odometerToRow_));

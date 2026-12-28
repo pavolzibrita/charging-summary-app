@@ -7,7 +7,7 @@ Charging Summary needs Fleet API access to:
 - read Supercharger / Tesla charging history
 - read odometer, battery %, charge limit, and rated range
 
-It does **not** send vehicle commands unless you later enable `TESLA_ALLOW_WAKE`. Leave that flag `false` unless you explicitly want the script to wake a sleeping car.
+It does **not** send vehicle commands unless a wake is required. Leave `TESLA_WAKE_FOR_ODOMETER` `false` unless you want every odometer sync to wake a sleeping car. By default, `TESLA_WAKE_STALE_HOURS=72` wakes the car only when the latest odometer row is at least 3 days old.
 
 Official references:
 
@@ -84,7 +84,7 @@ Cloudflare Pages, Netlify, S3 + CloudFront, or a personal domain all work, as lo
    - `offline_access` (required for a refresh token)
    - `vehicle_device_data` (vehicle list, odometer, battery)
    - `vehicle_charging_cmds` (charging history)
-   - `vehicle_cmds` only if you plan to set `TESLA_ALLOW_WAKE=true`
+   - `vehicle_cmds` if you plan to wake the car (`TESLA_WAKE_FOR_ODOMETER=true` or a stale-odometer wake)
 6. Save the **Client ID** and **Client Secret**. Store them in a password manager, not in this repository.
 
 ## 5. Register the partner domain in NA and/or EU
@@ -184,7 +184,9 @@ In the Apps Script editor: **Project Settings → Script Properties**.
 | `TESLA_REFRESH_TOKEN` | `YOUR_TESLA_REFRESH_TOKEN` |
 | `TESLA_REGION` | `auto` |
 | `TESLA_VIN` | optional; leave empty to use the first vehicle on the account |
-| `TESLA_ALLOW_WAKE` | `false` |
+| `TESLA_ALLOW_WAKE` | `false` (legacy alias) |
+| `TESLA_WAKE_FOR_ODOMETER` | `false` |
+| `TESLA_WAKE_STALE_HOURS` | `72` |
 | `DEFAULT_USABLE_PACK_KWH` | optional fallback, for example `75` |
 
 Do not put these values in source files, the README, GitHub issues, or screenshots.
@@ -194,9 +196,9 @@ Do not put these values in source files, the README, GitHub issues, or screensho
 1. Run `setupSheet()` once from the Apps Script editor and approve the requested permissions.
 2. Run `syncTesla()` or `syncAll()`.
 3. Confirm new rows appear on **Sessions** and **Odometer**.
-4. Run `installTriggers()` if you want the sheet to refresh every six hours.
+4. Run `installTriggers()` if you want sessions to refresh every six hours and odometer to refresh every hour.
 
-If the vehicle is asleep, the script does not wake it when `TESLA_ALLOW_WAKE=false`. It first tries Tesla's cached vehicle-data endpoint, which does not wake the car. If no cached snapshot is available, the odometer row is skipped until the car is next online.
+If the vehicle is asleep, the hourly sync does not wake it while the latest odometer row is fresh. It first tries Tesla's cached vehicle-data endpoint, which does not wake the car. If the reading is missing or older than `TESLA_WAKE_STALE_HOURS`, the script wakes the car, records the attempt on `Logs`, and then reads `vehicle_data`. Set `TESLA_WAKE_STALE_HOURS=0` to disable stale wakes.
 
 ## Troubleshooting
 
@@ -205,5 +207,5 @@ If the vehicle is asleep, the script does not wake it when `TESLA_ALLOW_WAKE=fal
 | `Tesla token refresh failed` | Refresh token expired, was rotated by another tool, or the Tesla password was reset. Repeat the OAuth flow. |
 | Empty charging history | Register the partner domain in the account home region. Set `TESLA_REGION=auto`. |
 | Vehicle list is empty | Confirm `vehicle_device_data` was granted and the partner account is registered. |
-| Odometer never updates | The car may be asleep. Wait until it is online, or read the cached-data note above. |
+| Odometer never updates | The car may be asleep and the latest reading may still be fresh. Check the `Logs` tab for `wake_up` rows, wait until the car is online, or lower `TESLA_WAKE_STALE_HOURS`. |
 | Public key 404 | GitHub Pages project sites and Jekyll both hide `.well-known` unless you use a user/org site and `.nojekyll`. |

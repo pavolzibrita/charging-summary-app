@@ -12,6 +12,8 @@ var CONFIG_DEFAULTS = {
   TESLA_ENABLED: 'false',
   TESLA_REGION: 'auto',
   TESLA_ALLOW_WAKE: 'false',
+  TESLA_WAKE_FOR_ODOMETER: 'false',
+  TESLA_WAKE_STALE_HOURS: '72',
   TARGET_CHARGE_LIMIT_PCT: '80'
 };
 
@@ -29,6 +31,8 @@ var CONFIG_KEYS = [
   'TESLA_REGION',
   'TESLA_VIN',
   'TESLA_ALLOW_WAKE',
+  'TESLA_WAKE_FOR_ODOMETER',
+  'TESLA_WAKE_STALE_HOURS',
   'DEFAULT_USABLE_PACK_KWH',
   'TARGET_CHARGE_LIMIT_PCT'
 ];
@@ -75,9 +79,39 @@ function getConfig(override) {
     teslaRegion: String(raw.TESLA_REGION || CONFIG_DEFAULTS.TESLA_REGION).toLowerCase(),
     teslaVin: raw.TESLA_VIN || '',
     teslaAllowWake: parseBoolean(raw.TESLA_ALLOW_WAKE, false),
+    teslaWakeForOdometer: parseWakeForOdometer_(raw),
+    teslaWakeStaleHours: parseWakeStaleHours_(raw.TESLA_WAKE_STALE_HOURS),
     defaultUsablePackKwh: toNumber(raw.DEFAULT_USABLE_PACK_KWH),
     targetChargeLimitPct: toNumber(raw.TARGET_CHARGE_LIMIT_PCT) || 80
   };
+}
+
+/**
+ * Force-wake flag. TESLA_WAKE_FOR_ODOMETER is canonical; TESLA_ALLOW_WAKE is a legacy alias.
+ * @param {Object} raw
+ * @return {boolean}
+ */
+function parseWakeForOdometer_(raw) {
+  raw = raw || {};
+  if (raw.TESLA_WAKE_FOR_ODOMETER !== undefined && raw.TESLA_WAKE_FOR_ODOMETER !== '') {
+    return parseBoolean(raw.TESLA_WAKE_FOR_ODOMETER, false);
+  }
+  return parseBoolean(raw.TESLA_ALLOW_WAKE, false);
+}
+
+/**
+ * Hours after which a sleeping car may be woken for a stale odometer reading.
+ * 0 disables stale wakes. Invalid values fall back to 72.
+ * @param {*} value
+ * @return {number}
+ */
+function parseWakeStaleHours_(value) {
+  if (value === null || value === undefined || value === '') {
+    return toNumber(CONFIG_DEFAULTS.TESLA_WAKE_STALE_HOURS);
+  }
+  var hours = toNumber(value);
+  if (hours === null || hours < 0) return toNumber(CONFIG_DEFAULTS.TESLA_WAKE_STALE_HOURS);
+  return hours;
 }
 
 /**
@@ -107,6 +141,10 @@ function validateConfig(override) {
 
   if (config.targetChargeLimitPct <= 0 || config.targetChargeLimitPct > 100) {
     errors.push('TARGET_CHARGE_LIMIT_PCT must be between 1 and 100.');
+  }
+
+  if (config.teslaWakeStaleHours < 0) {
+    errors.push('TESLA_WAKE_STALE_HOURS must be 0 or greater.');
   }
 
   if (!config.spreadsheetId && typeof SpreadsheetApp !== 'undefined') {

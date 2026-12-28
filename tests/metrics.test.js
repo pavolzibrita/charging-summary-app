@@ -182,6 +182,8 @@ describe('configuration', () => {
     assert.equal(defaults.chargeHubEnabled, true);
     assert.equal(defaults.teslaEnabled, false);
     assert.equal(defaults.teslaAllowWake, false);
+    assert.equal(defaults.teslaWakeForOdometer, false);
+    assert.equal(defaults.teslaWakeStaleHours, 72);
     assert.equal(defaults.targetChargeLimitPct, 80);
 
     const invalid = config.validateConfig({
