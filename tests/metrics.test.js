@@ -66,6 +66,16 @@ describe('metric math', () => {
     assert.equal(months[0].distanceKm, 100);
     assert.equal(months[1].distanceKm, 150);
 
+    const firstMonth = metrics.monthlySummaries(
+      [{ date: '2026-12-10', totalCost: 10, energyKwh: 20 }],
+      [
+        { date: '2026-12-01', odometerKm: 19 },
+        { date: '2026-12-28', odometerKm: 1299.91 }
+      ]
+    );
+    assert.equal(firstMonth.length, 1);
+    assert.ok(Math.abs(firstMonth[0].distanceKm - 1280.91) < 1e-9);
+
     const projected = metrics.projectedMonthEndSpend(14, new Date(2026, 1, 14));
     assert.equal(projected, 28);
 
@@ -82,6 +92,37 @@ describe('metric math', () => {
     const health = metrics.batteryDegradation(snapshots);
     assert.ok(Math.abs(health.degradationPct - (75 - 73.5) / 75) < 1e-9);
     assert.deepEqual(metrics.rollingAverage([75, 74, 73.5], 3).map((n) => Number(n.toFixed(4))), [75, 74.5, 74.1667]);
+  });
+
+  it('computes battery-adjusted real-world efficiency and range', () => {
+    assert.equal(metrics.netBatteryDeltaKwh(80, 29, 82.27), (80 - 29) / 100 * 82.27);
+    assert.equal(metrics.netBatteryDeltaKwh(null, 29, 82.27), 0);
+    assert.equal(metrics.netBatteryDeltaKwh(80, 29, null), 0);
+
+    const sessions = [
+      { date: '2026-12-05', energyKwh: 100.00, totalCost: 40 },
+      { date: '2026-12-20', energyKwh: 127.18, totalCost: 50 }
+    ];
+    const snapshots = [
+      { date: '2026-12-01', odometerKm: 19, batteryPct: 80, usablePackKwh: 82.10 },
+      { date: '2026-12-28', odometerKm: 1299.91, batteryPct: 29, usablePackKwh: 82.27 }
+    ];
+    const result = metrics.realWorldEfficiencyAndRange(sessions, snapshots, 80);
+    assert.equal(result.distanceKm, 1280.91);
+    assert.equal(result.billedKwhSinceBaseline, 227.18);
+    assert.ok(Math.abs(result.netBatteryDeltaKwh - 41.9577) < 1e-9);
+    assert.ok(Math.abs(result.batteryAdjustedEnergyKwh - 269.1377) < 1e-9);
+    assert.ok(Math.abs(result.realWorldEfficiencyKwhPer100Km - 21.01135) < 1e-4);
+    assert.ok(Math.abs(result.realWorldRangeAt100Km - 391.553) < 0.05);
+    assert.ok(Math.abs(result.realWorldRangeAtTargetKm - 313.242) < 0.05);
+    assert.ok(result.billedEfficiencyKwhPer100Km < result.realWorldEfficiencyKwhPer100Km);
+
+    const series = metrics.realWorldRangeSeries(sessions, snapshots, 80);
+    assert.equal(series.length, 2);
+    assert.equal(series[0].realWorldRangeAt100Km, null);
+    assert.ok(Math.abs(series[1].realWorldRangeAtTargetKm - result.realWorldRangeAtTargetKm) < 1e-9);
+    assert.equal(metrics.realWorldRangeAt100Km(82.27, 0, 1280.91), null);
+    assert.equal(metrics.realWorldRangeAt100Km(82.27, 269.14, 0), null);
   });
 });
 
