@@ -74,4 +74,43 @@ describe('ChargeHub receipt parsing', () => {
     assert.match(first.sessionId, /^chargehub-[0-9a-f]{8}$/);
     assert.equal(first.sessionId, second.sessionId);
   });
+
+  it('parses markdown ChargeHub receipts with Transaction ID and multi-fee lines', () => {
+    const session = chargehub.parseChargeHubReceipt(fixture('chargehub-markdown.txt'), '', {
+      messageId: 'msg-markdown-1',
+      subject: 'Charging Session Receipt for 2026-12-26 2:08:01 PM - Transaction ID 01234567',
+      currency: 'CAD'
+    });
+
+    assert.equal(session.sessionId, 'chargehub-01234567');
+    assert.notEqual(session.sessionId, 'ChargeHub');
+    assert.equal(session.date, '2026-12-26');
+    assert.ok(Math.abs(session.durationMin - (110 + 22 / 60)) < 1e-9);
+    assert.equal(session.energyKwh, 11.1);
+    assert.equal(session.chargingCost, 2.79);
+    assert.equal(session.activationFee, 0.66);
+    assert.equal(session.idleFee, 0);
+    assert.equal(session.tax, 0.09);
+    assert.equal(session.totalCost, 3.54);
+    assert.equal(session.stationName, '100 Example Drive');
+    assert.equal(session.address, '100 Example Drive, Example City, ON, A1A 1A1');
+    assert.equal(session.currency, 'CAD');
+    assert.equal(session.sourceRef, 'msg-markdown-1');
+  });
+
+  it('does not treat the word ChargeHub as a session id', () => {
+    const text = [
+      'Charging Session Receipt from ChargeHub',
+      'Start Time: 2026-06-01 10:00',
+      'Duration: 20 minutes',
+      'Energy: 10 kWh',
+      'Station: Fallback Station',
+      'Total: $4.50'
+    ].join('\n');
+    const session = chargehub.parseChargeHubReceipt(text, '', {
+      messageId: 'msg-chargehub-word',
+      subject: 'Charging Session Receipt for 2026-06-01 10:00:00 AM - Transaction ID 07654321'
+    });
+    assert.equal(session.sessionId, 'chargehub-07654321');
+  });
 });

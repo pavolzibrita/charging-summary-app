@@ -13,8 +13,10 @@ This repository is public. It contains **no** personal data, tokens, VINs, or sp
 - Records odometer, battery %, charge limit, rated range, and an estimated usable pack size.
 - Deduplicates sessions by `Session ID` so re-running sync is safe.
 - Writes four tabs: `Dashboard`, `Sessions`, `Odometer`, `Metrics`.
-- Shows all-time KPIs and trend charts for overall usage. Charts are **not** split by Tesla vs ChargeHub.
+- Shows all-time KPIs, monthly summaries, station totals, battery-health trends, and usage charts. Charts are **not** split by Tesla vs ChargeHub.
 - Adds a **Charging Summary** menu in the spreadsheet.
+
+See [docs/compare.md](docs/compare.md) for a comparison with TeslaMate, TeslaSync, and other open-source EV charging trackers.
 
 ## Architecture
 
@@ -45,6 +47,7 @@ src/dashboard.js         Dashboard styling, KPI cards, charts
 src/main.js              Menu, triggers, and sync entry points
 tests/                   Node unit tests and synthetic fixtures
 docs/tesla-fleet-api.md  Tesla Fleet API onboarding
+docs/compare.md          Comparison with other open-source EV trackers
 ```
 
 ## Installation and deployment
@@ -141,13 +144,19 @@ The Dashboard cards show:
 - Total spent
 - Total energy
 - Distance driven
-- Average cost per km
+- Average cost per km (charging spend on or after the first odometer baseline date)
 - Average cost per kWh
 - Estimated range at the target charge limit
 - Estimated range at 100%
 - Total sessions and locations
+- Efficiency in kWh/100 km
+- Projected month-end spend
+- Battery degradation versus the earliest usable-pack or 100% range reading
+- Latest usable pack size
 
-The six charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time, cumulative spend and energy, and odometer progression.
+The Dashboard also includes a **This Month vs. Last Month** comparison, session averages and fee totals, a monthly summary table, and the top 10 stations by spend. Stations are grouped by location name only.
+
+The charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time, cumulative spend and energy, odometer progression, and battery health (rolling usable pack and implied 100% range).
 
 ## ChargeHub notes
 
@@ -208,10 +217,11 @@ Use placeholder URLs and synthetic JSON fixtures only.
 ### Tweak Dashboard charts
 
 ```text
-Update src/dashboard.js and src/sheet.js so the Dashboard keeps the same eight KPI cards
-but changes chart 2 to show weekly average cost per kWh instead of per-session cost per kWh.
+Update src/dashboard.js and src/sheet.js so the Dashboard keeps the same KPI cards
+but changes the cost-per-kWh chart to show weekly average cost per kWh instead of per-session cost per kWh.
 Keep charts focused on overall usage. Do not split Tesla vs ChargeHub.
 Preserve the dark-slate header and non-overlapping chart layout.
+Keep every Metrics spill table in its own columns so ARRAYFORMULA ranges cannot collide.
 ```
 
 ### Add a weekly summary email
@@ -239,7 +249,7 @@ npm install
 npm test
 ```
 
-Tests cover ChargeHub receipt parsing (taxed, free, HTML, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, metric math, config validation, and the provider registry.
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, metric math, baseline cost-per-km, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
 
 CI runs the same `npm test` command on every push and pull request.
 

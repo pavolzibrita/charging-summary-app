@@ -32,4 +32,16 @@ describe('provider registry', () => {
     });
     assert.deepEqual(enabled.map((p) => p.id), ['chargehub', 'example-network']);
   });
+
+  it('registers a provider when PROVIDER_REGISTRY_ is undefined', () => {
+    registry.forceProviderRegistryUndefinedForTests();
+    const provider = {
+      id: 'late-load',
+      name: 'Late Load',
+      isEnabled: () => true,
+      syncSessions: () => []
+    };
+    assert.doesNotThrow(() => registry.registerProvider(provider));
+    assert.deepEqual(registry.getRegisteredProviders().map((p) => p.id), ['late-load']);
+  });
 });

@@ -92,7 +92,14 @@ function setupSheet() {
   sessions.getRange('Q1').setValue('Week Start');
   sessions.getRange('Q1').setFontWeight('bold').setBackground('#0f172a').setFontColor('#f8fafc');
   sessions.getRange('Q2').setFormula('=ARRAYFORMULA(IF(D2:D="","",D2:D-WEEKDAY(D2:D,2)+1))');
+  sessions.getRange('Q2:Q').setNumberFormat('yyyy-mm-dd');
+  sessions.getRange('R1').setValue('Month Start');
+  sessions.getRange('R1').setFontWeight('bold').setBackground('#0f172a').setFontColor('#f8fafc');
+  sessions.getRange('R2').setFormula('=ARRAYFORMULA(IF(D2:D="","",DATE(YEAR(D2:D),MONTH(D2:D),1)))');
+  sessions.getRange('R2:R').setNumberFormat('yyyy-mm-dd');
+  sessions.getRange('D2:D').setNumberFormat('yyyy-mm-dd');
   writeHeaders_(odometer, ODOMETER_HEADERS);
+  odometer.getRange('B2:B').setNumberFormat('yyyy-mm-dd');
   sessions.autoResizeColumns(1, SESSION_HEADERS.length);
   odometer.autoResizeColumns(1, ODOMETER_HEADERS.length);
 
@@ -107,29 +114,54 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('A1').setValue('Charging Summary Metrics');
   sheet.getRange('A1').setFontWeight('bold').setFontSize(14);
 
+  // Cost-per-km uses spend on or after the first odometer baseline date so
+  // receipts logged before that reading cannot inflate $/km.
+  var baselineSpend = 'SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B))';
+  var baselineEnergy = 'SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B))';
+  var thisMonthStart = 'DATE(YEAR(TODAY()),MONTH(TODAY()),1)';
+  var lastMonthStart = 'EDATE(' + thisMonthStart + ',-1)';
+  var nextMonthStart = 'EDATE(' + thisMonthStart + ',1)';
+
   var kpiLabels = [
     ['Total Spent', '=SUM(Sessions!K2:K)'],
     ['Total Energy (kWh)', '=SUM(Sessions!F2:F)'],
     ['Distance Driven (km)', '=IF(COUNT(Odometer!C2:C)<2,0,MAX(Odometer!C2:C)-MIN(Odometer!C2:C))'],
-    ['Avg Cost per km', '=IF(B5=0,"",B3/B5)'],
+    ['Avg Cost per km', '=IF(OR(B5=0,COUNT(Odometer!B2:B)=0),"",IFERROR(' + baselineSpend + '/B5,""))'],
     ['Avg Cost per kWh', '=IF(B4=0,"",B3/B4)'],
     ['Est. Range at Target (km)', '=IFERROR(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>"")))*B12/100,"")'],
     ['Est. Range at 100% (km)', '=IFERROR(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>""))),"")'],
     ['Total Sessions', '=COUNTA(Sessions!A2:A)'],
     ['Unique Locations', '=IFERROR(COUNTA(UNIQUE(FILTER(Sessions!M2:M,Sessions!M2:M<>""))),0)'],
-    ['Target Charge Limit %', '=IFERROR(VALUE(Dashboard!D3),80)']
+    ['Target Charge Limit %', '=IFERROR(VALUE(Dashboard!D3),80)'],
+    ['Efficiency (kWh/100 km)', '=IF(OR(B5=0,COUNT(Odometer!B2:B)=0),"",IFERROR(' + baselineEnergy + '/B5*100,""))'],
+    ['Projected Month-end Spend', '=IFERROR(B23/DAY(TODAY())*DAY(EOMONTH(TODAY(),0)),"")'],
+    ['Battery Degradation %', '=IFERROR(IF(COUNT(Odometer!H2:H)>0,(INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),1)-INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),COUNTA(FILTER(Odometer!H2:H,Odometer!H2:H<>""))))/INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),1),IF(COUNT(Odometer!G2:G)>0,(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),1)-INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>""))))/INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),1),"")),"")'],
+    ['Latest Usable Pack (kWh)', '=IFERROR(INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),COUNTA(FILTER(Odometer!H2:H,Odometer!H2:H<>""))),"")'],
+    ['Avg Cost / Session', '=IF(B10=0,"",B3/B10)'],
+    ['Avg Energy / Session (kWh)', '=IF(B10=0,"",B4/B10)'],
+    ['Avg Duration (min)', '=IF(B10=0,"",IFERROR(AVERAGE(Sessions!E2:E),""))'],
+    ['Avg Charging Power (kW)', '=IF(B21=0,"",B4/B21)'],
+    ['Total Hours Charging', '=IFERROR(SUM(Sessions!E2:E)/60,0)'],
+    ['Activation + Idle Fees', '=SUM(Sessions!G2:G)+SUM(Sessions!I2:I)'],
+    ['This Month Spend', '=SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&' + thisMonthStart + ',Sessions!D2:D,"<"&' + nextMonthStart + ')'],
+    ['Last Month Spend', '=SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&' + lastMonthStart + ',Sessions!D2:D,"<"&' + thisMonthStart + ')'],
+    ['This Month Energy (kWh)', '=SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&' + thisMonthStart + ',Sessions!D2:D,"<"&' + nextMonthStart + ')'],
+    ['Last Month Energy (kWh)', '=SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&' + lastMonthStart + ',Sessions!D2:D,"<"&' + thisMonthStart + ')'],
+    ['This Month Sessions', '=COUNTIFS(Sessions!D2:D,">="&' + thisMonthStart + ',Sessions!D2:D,"<"&' + nextMonthStart + ')'],
+    ['Last Month Sessions', '=COUNTIFS(Sessions!D2:D,">="&' + lastMonthStart + ',Sessions!D2:D,"<"&' + thisMonthStart + ')'],
+    ['This Month Distance (km)', '=IFERROR(IF(COUNTIFS(Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + ',Odometer!C2:C,">0")=0,"",MAXIFS(Odometer!C2:C,Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + ')-IF(COUNTIFS(Odometer!B2:B,"<"&' + thisMonthStart + ',Odometer!C2:C,">0")=0,MINIFS(Odometer!C2:C,Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + '),MAXIFS(Odometer!C2:C,Odometer!B2:B,"<"&' + thisMonthStart + '))),"")'],
+    ['Last Month Distance (km)', '=IFERROR(IF(COUNTIFS(Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ',Odometer!C2:C,">0")=0,"",MAXIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ')-IF(COUNTIFS(Odometer!B2:B,"<"&' + lastMonthStart + ',Odometer!C2:C,">0")=0,MINIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + '),MAXIFS(Odometer!C2:C,Odometer!B2:B,"<"&' + lastMonthStart + '))),"")'],
+    ['This Month Avg $/km', '=IF(OR(B29="",B29=0),"",IFERROR(B23/B29,""))'],
+    ['Last Month Avg $/km', '=IF(OR(B30="",B30=0),"",IFERROR(B24/B30,""))']
   ];
 
-  // Rows: B3 spent, B4 energy, B5 distance, B6 cost/km, B7 cost/kWh, B8 range target, B9 range 100, B10 sessions, B11 locations, B12 target %
+  // Rows: B3 spent ... B12 target %, B13 efficiency, B14 projected spend, B15 degradation,
+  // B16 usable pack, B17-B22 session averages, B23-B32 month comparison.
   sheet.getRange(3, 1, kpiLabels.length, 1).setValues(kpiLabels.map(function (row) { return [row[0]]; }));
-  sheet.getRange(3, 2, kpiLabels.length, 1).setValues(kpiLabels.map(function (row) { return [row[1]]; }));
-  sheet.getRange('A3:A12').setFontWeight('bold');
-  sheet.getRange('B3:B4').setNumberFormat('0.00');
-  sheet.getRange('B5').setNumberFormat('0.0');
-  sheet.getRange('B6:B7').setNumberFormat('0.000');
-  sheet.getRange('B8:B9').setNumberFormat('0.0');
+  sheet.getRange(3, 2, kpiLabels.length, 1).setFormulas(kpiLabels.map(function (row) { return [row[1]]; }));
+  sheet.getRange(3, 1, kpiLabels.length, 1).setFontWeight('bold');
 
-  // Weekly usage rollup (open-ended).
+  // Weekly usage rollup. Columns D-G are reserved for this spill only.
   sheet.getRange('D2').setValue('Weekly Usage');
   sheet.getRange('D2').setFontWeight('bold');
   sheet.getRange('D3:G3').setValues([['Week Start', 'Energy (kWh)', 'Spend', 'Sessions']]);
@@ -147,7 +179,7 @@ function writeMetricsFormulas_(sheet) {
     '=IF(D4="","",ARRAYFORMULA(IF(D4:D="","",COUNTIF(Sessions!Q2:Q,D4:D))))'
   );
 
-  // Session progression and cost per kWh over time.
+  // Session progression. Columns I-N are reserved for this spill only.
   sheet.getRange('I2').setValue('Session Progression');
   sheet.getRange('I2').setFontWeight('bold');
   sheet.getRange('I3:N3').setValues([['Date', 'Energy (kWh)', 'Total Cost', 'Cost per kWh', 'Cumulative Spend', 'Cumulative Energy']]);
@@ -159,23 +191,169 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('M4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="","",SUMIF(ROW(K4:K),"<="&ROW(K4:K),K4:K))),)');
   sheet.getRange('N4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="","",SUMIF(ROW(J4:J),"<="&ROW(J4:J),J4:J))),)');
 
-  // Odometer-based efficiency series.
-  sheet.getRange('A15').setValue('Efficiency Over Time');
-  sheet.getRange('A15').setFontWeight('bold');
-  sheet.getRange('A16:F16').setValues([['Date', 'Odometer (km)', 'Distance (km)', 'Spend to Date', 'Cost per km', 'Range at Target (km)']]);
-  sheet.getRange('A16:F16').setFontWeight('bold').setBackground('#e2e8f0');
-  sheet.getRange('A17').setFormula('=IFERROR(FILTER(Odometer!B2:B,Odometer!C2:C<>""),)');
-  sheet.getRange('B17').setFormula('=IFERROR(FILTER(Odometer!C2:C,Odometer!C2:C<>""),)');
-  sheet.getRange('C17').setFormula('=IFERROR(ARRAYFORMULA(IF(B17:B="","",B17:B-MIN(FILTER(Odometer!C2:C,Odometer!C2:C<>"")))),"")');
-  sheet.getRange('D17').setFormula('=IFERROR(ARRAYFORMULA(IF(A17:A="","",SUMIF(Sessions!D2:D,"<="&A17:A,Sessions!K2:K))),)');
-  sheet.getRange('E17').setFormula('=IFERROR(ARRAYFORMULA(IF(C17:C="","",IF(C17:C=0,"",D17:D/C17:C))),)');
-  sheet.getRange('F17').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>"")*B12/100,)');
-  sheet.getRange('G16').setValue('Range at 100% (km)');
-  sheet.getRange('G16').setFontWeight('bold').setBackground('#e2e8f0');
-  sheet.getRange('G17').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>""),)');
+  // Odometer-based efficiency series. Columns P-V are reserved for this spill only.
+  sheet.getRange('P2').setValue('Efficiency Over Time');
+  sheet.getRange('P2').setFontWeight('bold');
+  sheet.getRange('P3:V3').setValues([['Date', 'Odometer (km)', 'Distance (km)', 'Spend to Date', 'Cost per km', 'Range at Target (km)', 'Range at 100% (km)']]);
+  sheet.getRange('P3:V3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('P4').setFormula('=IFERROR(FILTER(Odometer!B2:B,Odometer!C2:C<>""),)');
+  sheet.getRange('Q4').setFormula('=IFERROR(FILTER(Odometer!C2:C,Odometer!C2:C<>""),)');
+  sheet.getRange('R4').setFormula('=IFERROR(ARRAYFORMULA(IF(Q4:Q="","",Q4:Q-MIN(FILTER(Odometer!C2:C,Odometer!C2:C<>"")))),"")');
+  sheet.getRange('S4').setFormula(
+    '=IF(COUNT(Odometer!B2:B)=0,"",IFERROR(ARRAYFORMULA(IF(P4:P="","",SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&P4:P))),))'
+  );
+  sheet.getRange('T4').setFormula('=IFERROR(ARRAYFORMULA(IF(R4:R="","",IF(R4:R=0,"",S4:S/R4:R))),)');
+  sheet.getRange('U4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>"")*B12/100,)');
+  sheet.getRange('V4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>""),)');
 
-  sheet.setColumnWidth(1, 220);
+  // Monthly summary. Columns X-AE are reserved for this spill only.
+  sheet.getRange('X2').setValue('Monthly Summary');
+  sheet.getRange('X2').setFontWeight('bold');
+  sheet.getRange('X3:AE3').setValues([[
+    'Month', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh', 'Distance (km)', 'Avg $/km', 'Efficiency (kWh/100 km)'
+  ]]);
+  sheet.getRange('X3:AE3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('X4').setFormula(
+    '=IFERROR(SORT(UNIQUE(FILTER(Sessions!R2:R,Sessions!R2:R<>""))),)'
+  );
+  sheet.getRange('Y4').setFormula(
+    '=IF(X4="","",ARRAYFORMULA(IF(X4:X="","",COUNTIF(Sessions!R2:R,X4:X))))'
+  );
+  sheet.getRange('Z4').setFormula(
+    '=IF(X4="","",ARRAYFORMULA(IF(X4:X="","",SUMIF(Sessions!R2:R,X4:X,Sessions!F2:F))))'
+  );
+  sheet.getRange('AA4').setFormula(
+    '=IF(X4="","",ARRAYFORMULA(IF(X4:X="","",SUMIF(Sessions!R2:R,X4:X,Sessions!K2:K))))'
+  );
+  sheet.getRange('AB4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(Z4:Z=0,"",AA4:AA/Z4:Z))),)'
+  );
+  sheet.getRange('AC4').setFormula(
+    '=IF(X4="","",MAP(X4:X,LAMBDA(m,IF(m="","",IFERROR(MAXIFS(Odometer!C:C,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0")-IF(COUNTIFS(Odometer!B:B,"<"&m,Odometer!C:C,">0")=0,MINIFS(Odometer!C:C,Odometer!B:B,">="&m,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0"),MAXIFS(Odometer!C:C,Odometer!B:B,"<"&m,Odometer!C:C,">0")),"")))))'
+  );
+  sheet.getRange('AD4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(AC4:AC="", "", IF(AC4:AC=0,"",AA4:AA/AC4:AC)))),"")'
+  );
+  sheet.getRange('AE4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(AC4:AC="", "", IF(AC4:AC=0,"",Z4:Z/AC4:AC*100)))),"")'
+  );
+
+  // Top stations grouped by Station Name only. Columns AG-AK reserved.
+  sheet.getRange('AG2').setValue('Top Stations');
+  sheet.getRange('AG2').setFontWeight('bold');
+  sheet.getRange('AG3:AK3').setValues([['Station Name', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh']]);
+  sheet.getRange('AG3:AK3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('AG4').setFormula(
+    '=IFERROR(QUERY(Sessions!A2:P,"select M, count(A), sum(F), sum(K) where M is not null and M <> \'\' group by M order by sum(K) desc limit 10",0),)'
+  );
+  sheet.getRange('AK4').setFormula(
+    '=IFERROR(ARRAYFORMULA(IF(AG4:AG="","",IF(AI4:AI=0,"",AJ4:AJ/AI4))),)'
+  );
+
+  // Battery health trend. Columns AM-AR reserved.
+  sheet.getRange('AM2').setValue('Battery Health');
+  sheet.getRange('AM2').setFontWeight('bold');
+  sheet.getRange('AM3:AR3').setValues([[
+    'Date', 'Odometer (km)', 'Usable Pack (kWh)', 'Rolling Pack (kWh)', 'Range at 100% (km)', 'Rolling Range (km)'
+  ]]);
+  sheet.getRange('AM3:AR3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('AM4').setFormula(
+    '=IFERROR(FILTER(Odometer!B2:B,(Odometer!H2:H<>"")+(Odometer!G2:G<>"")),)'
+  );
+  sheet.getRange('AN4').setFormula(
+    '=IFERROR(FILTER(Odometer!C2:C,(Odometer!H2:H<>"")+(Odometer!G2:G<>"")),)'
+  );
+  sheet.getRange('AO4').setFormula(
+    '=IFERROR(FILTER(Odometer!H2:H,(Odometer!H2:H<>"")+(Odometer!G2:G<>"")),)'
+  );
+  sheet.getRange('AQ4').setFormula(
+    '=IFERROR(FILTER(Odometer!G2:G,(Odometer!H2:H<>"")+(Odometer!G2:G<>"")),)'
+  );
+  writeBoundedRollingAverages_(sheet, 'AO', 'AP', 4, 200);
+  writeBoundedRollingAverages_(sheet, 'AQ', 'AR', 4, 200);
+
+  applyMetricsNumberFormats_(sheet);
+  sheet.setColumnWidth(1, 240);
   sheet.setColumnWidth(2, 140);
+}
+
+function writeBoundedRollingAverages_(sheet, sourceCol, destCol, startRow, endRow) {
+  var formulas = [];
+  for (var row = startRow; row <= endRow; row++) {
+    var windowStart = Math.max(startRow, row - 2);
+    formulas.push([
+      '=IF(' + sourceCol + row + '="","",IFERROR(AVERAGE(' + sourceCol + windowStart + ':' + sourceCol + row + '),""))'
+    ]);
+  }
+  sheet.getRange(startRow, columnIndex_(destCol), formulas.length, 1).setFormulas(formulas);
+}
+
+function columnIndex_(letter) {
+  var index = 0;
+  var text = String(letter).toUpperCase();
+  for (var i = 0; i < text.length; i++) {
+    index = index * 26 + (text.charCodeAt(i) - 64);
+  }
+  return index;
+}
+
+function applyMetricsNumberFormats_(sheet) {
+  sheet.getRange('B3').setNumberFormat('$#,##0.00');
+  sheet.getRange('B4').setNumberFormat('0.00');
+  sheet.getRange('B5').setNumberFormat('0.0');
+  sheet.getRange('B6:B7').setNumberFormat('$#,##0.000');
+  sheet.getRange('B8:B9').setNumberFormat('0.0');
+  sheet.getRange('B10:B11').setNumberFormat('0');
+  sheet.getRange('B12').setNumberFormat('0.0');
+  sheet.getRange('B13').setNumberFormat('0.00');
+  sheet.getRange('B14').setNumberFormat('$#,##0.00');
+  sheet.getRange('B15').setNumberFormat('0.0%');
+  sheet.getRange('B16').setNumberFormat('0.00');
+  sheet.getRange('B17').setNumberFormat('$#,##0.00');
+  sheet.getRange('B18').setNumberFormat('0.00');
+  sheet.getRange('B19:B21').setNumberFormat('0.0');
+  sheet.getRange('B22:B24').setNumberFormat('$#,##0.00');
+  sheet.getRange('B25:B26').setNumberFormat('0.00');
+  sheet.getRange('B27:B28').setNumberFormat('0');
+  sheet.getRange('B29:B30').setNumberFormat('0.0');
+  sheet.getRange('B31:B32').setNumberFormat('$#,##0.000');
+
+  sheet.getRange('D4:D').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('E4:E').setNumberFormat('0.00');
+  sheet.getRange('F4:F').setNumberFormat('$#,##0.00');
+  sheet.getRange('G4:G').setNumberFormat('0');
+
+  sheet.getRange('I4:I').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('J4:J').setNumberFormat('0.00');
+  sheet.getRange('K4:K').setNumberFormat('$#,##0.00');
+  sheet.getRange('L4:L').setNumberFormat('$#,##0.000');
+  sheet.getRange('M4:M').setNumberFormat('$#,##0.00');
+  sheet.getRange('N4:N').setNumberFormat('0.00');
+
+  sheet.getRange('P4:P').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('Q4:R').setNumberFormat('0.0');
+  sheet.getRange('S4:S').setNumberFormat('$#,##0.00');
+  sheet.getRange('T4:T').setNumberFormat('$#,##0.000');
+  sheet.getRange('U4:V').setNumberFormat('0.0');
+
+  sheet.getRange('X4:X').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('Y4:Y').setNumberFormat('0');
+  sheet.getRange('Z4:Z').setNumberFormat('0.00');
+  sheet.getRange('AA4:AA').setNumberFormat('$#,##0.00');
+  sheet.getRange('AB4:AB').setNumberFormat('$#,##0.000');
+  sheet.getRange('AC4:AC').setNumberFormat('0.0');
+  sheet.getRange('AD4:AD').setNumberFormat('$#,##0.000');
+  sheet.getRange('AE4:AE').setNumberFormat('0.00');
+
+  sheet.getRange('AH4:AH').setNumberFormat('0');
+  sheet.getRange('AI4:AI').setNumberFormat('0.00');
+  sheet.getRange('AJ4:AJ').setNumberFormat('$#,##0.00');
+  sheet.getRange('AK4:AK').setNumberFormat('$#,##0.000');
+
+  sheet.getRange('AM4:AM').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('AN4:AN').setNumberFormat('0.0');
+  sheet.getRange('AO4:AP').setNumberFormat('0.00');
+  sheet.getRange('AQ4:AR').setNumberFormat('0.0');
 }
 
 function readColumnValues_(sheet, column, startRow) {
