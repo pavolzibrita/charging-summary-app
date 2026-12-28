@@ -26,6 +26,52 @@ function efficiencyKwhPer100Km(energyKwh, distanceKm) {
 }
 
 /**
+ * Net pack energy implied by the change in battery %.
+ * Positive values mean the pack finished lower than it started, so that
+ * stored energy was consumed in addition to billed charging.
+ * Missing battery % or pack size falls back to 0.
+ * @param {number} firstBatteryPct
+ * @param {number} latestBatteryPct
+ * @param {number} usablePackKwh
+ * @return {number}
+ */
+function netBatteryDeltaKwh(firstBatteryPct, latestBatteryPct, usablePackKwh) {
+  var first = toNumber(firstBatteryPct);
+  var latest = toNumber(latestBatteryPct);
+  var pack = toNumber(usablePackKwh);
+  if (first === null || latest === null || pack === null) return 0;
+  return (first - latest) / 100 * pack;
+}
+
+/**
+ * Billed charging energy plus net battery state-of-charge change.
+ * @param {number} billedKwh
+ * @param {number} netDeltaKwh
+ * @return {number}
+ */
+function batteryAdjustedEnergyKwh(billedKwh, netDeltaKwh) {
+  var billed = toNumber(billedKwh);
+  var delta = toNumber(netDeltaKwh);
+  return (billed === null ? 0 : billed) + (delta === null ? 0 : delta);
+}
+
+/**
+ * Real-world range at 100% from usable pack and battery-adjusted consumption.
+ * @param {number} usablePackKwh
+ * @param {number} adjustedEnergyKwh
+ * @param {number} distanceKm
+ * @return {number|null}
+ */
+function realWorldRangeAt100Km(usablePackKwh, adjustedEnergyKwh, distanceKm) {
+  var pack = toNumber(usablePackKwh);
+  var energy = toNumber(adjustedEnergyKwh);
+  var km = toNumber(distanceKm);
+  if (pack === null || energy === null || km === null) return null;
+  if (pack <= 0 || energy <= 0 || km <= 0) return null;
+  return pack / (energy / km);
+}
+
+/**
  * Implied rated range at 100% state of charge.
  * @param {number} ratedRangeKm
  * @param {number} batteryPct
@@ -164,23 +210,160 @@ function odometerReadings_(snapshots) {
   return (snapshots || []).map(function (snap) {
     return {
       date: odometerDateKey_(snap),
-      km: toNumber(snap && snap.odometerKm)
+      km: toNumber(snap && snap.odometerKm),
+      batteryPct: toNumber(snap && snap.batteryPct),
+      usablePackKwh: toNumber(snap && snap.usablePackKwh),
+      timestamp: snap && (snap.timestamp || snap.date || '')
     };
   }).filter(function (row) {
     return row.date && row.km !== null;
   }).sort(function (a, b) {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    return a.km - b.km;
+    if (a.km !== b.km) return a.km - b.km;
+    return String(a.timestamp).localeCompare(String(b.timestamp));
   });
 }
 
-function lastOdometerOnOrBefore_(readings, dateKey) {
-  var last = null;
-  for (var i = 0; i < readings.length; i++) {
-    if (readings[i].date <= dateKey) last = readings[i];
-    else break;
-  }
-  return last;
+function sortedOdometerSnapshots_(snapshots) {
+  return (snapshots || []).filter(function (snap) {
+    return snap && toNumber(snap.odometerKm) !== null && odometerDateKey_(snap);
+  }).slice().sort(function (a, b) {
+    var dateA = odometerDateKey_(a);
+    var dateB = odometerDateKey_(b);
+    if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+    var kmA = toNumber(a.odometerKm);
+    var kmB = toNumber(b.odometerKm);
+    if (kmA !== kmB) return kmA - kmB;
+    return String(a.timestamp || a.date || '').localeCompare(String(b.timestamp || b.date || ''));
+  });
+}
+
+/**
+ * Battery % on the earliest odometer snapshot, or null.
+ * @param {Array<Object>} snapshots
+ * @return {number|null}
+ */
+function firstOdometerBatteryPct(snapshots) {
+  var rows = sortedOdometerSnapshots_(snapshots);
+  if (!rows.length) return null;
+  return toNumber(rows[0].batteryPct);
+}
+
+/**
+ * Battery % on the latest odometer snapshot, or null.
+ * @param {Array<Object>} snapshots
+ * @return {number|null}
+ */
+function latestOdometerBatteryPct(snapshots) {
+  var rows = sortedOdometerSnapshots_(snapshots);
+  if (!rows.length) return null;
+  return toNumber(rows[rows.length - 1].batteryPct);
+}
+
+/**
+ * Latest non-empty usable pack reading.
+ * @param {Array<Object>} snapshots
+ * @return {number|null}
+ */
+function latestUsablePackKwh(snapshots) {
+  var rows = sortedOdometerSnapshots_(snapshots);
+  return lastNonEmptyNumber_(rows.map(function (snap) {
+    return snap && snap.usablePackKwh;
+  }));
+}
+
+/**
+ * Billed session energy on or after the first odometer baseline date.
+ * @param {Array<Object>} sessions
+ * @param {Array<Object>} snapshots
+ * @return {number}
+ */
+function billedEnergySinceBaseline(sessions, snapshots) {
+  var baseline = baselineOdometerDate(snapshots);
+  return sumSessionField_(sessionsOnOrAfterBaseline(sessions, baseline), 'energyKwh');
+}
+
+/**
+ * Battery-adjusted efficiency and range from billed energy, odometer
+ * distance, and net pack state-of-charge change.
+ * @param {Array<Object>} sessions
+ * @param {Array<Object>} snapshots
+ * @param {number=} targetPct
+ * @return {Object}
+ */
+function realWorldEfficiencyAndRange(sessions, snapshots, targetPct) {
+  var distance = distanceDrivenKm((snapshots || []).map(function (snap) {
+    return snap && snap.odometerKm;
+  }));
+  var billed = billedEnergySinceBaseline(sessions, snapshots);
+  var firstPct = firstOdometerBatteryPct(snapshots);
+  var latestPct = latestOdometerBatteryPct(snapshots);
+  var pack = latestUsablePackKwh(snapshots);
+  var delta = netBatteryDeltaKwh(firstPct, latestPct, pack);
+  var adjusted = batteryAdjustedEnergyKwh(billed, delta);
+  var range100 = realWorldRangeAt100Km(pack, adjusted, distance);
+  var target = toNumber(targetPct);
+  return {
+    firstBatteryPct: firstPct,
+    latestBatteryPct: latestPct,
+    latestUsablePackKwh: pack,
+    netBatteryDeltaKwh: delta,
+    billedKwhSinceBaseline: billed,
+    batteryAdjustedEnergyKwh: adjusted,
+    distanceKm: distance,
+    billedEfficiencyKwhPer100Km: efficiencyKwhPer100Km(billed, distance),
+    realWorldEfficiencyKwhPer100Km: efficiencyKwhPer100Km(adjusted, distance),
+    realWorldRangeAt100Km: range100,
+    realWorldRangeAtTargetKm: estimatedRangeAtPct(range100, target === null ? 80 : target)
+  };
+}
+
+/**
+ * Per-snapshot real-world range using billed energy and battery % through
+ * each odometer reading.
+ * @param {Array<Object>} sessions
+ * @param {Array<Object>} snapshots
+ * @param {number=} targetPct
+ * @return {Array<Object>}
+ */
+function realWorldRangeSeries(sessions, snapshots, targetPct) {
+  var rows = sortedOdometerSnapshots_(snapshots);
+  if (!rows.length) return [];
+  var baseline = odometerDateKey_(rows[0]);
+  var minKm = rows[0].odometerKm;
+  var firstPct = toNumber(rows[0].batteryPct);
+  var latestPack = latestUsablePackKwh(rows);
+  var target = toNumber(targetPct);
+  if (target === null) target = 80;
+
+  return rows.map(function (snap) {
+    var date = odometerDateKey_(snap);
+    var km = toNumber(snap.odometerKm);
+    var distance = km === null ? 0 : Math.max(0, km - minKm);
+    var billed = 0;
+    (sessions || []).forEach(function (session) {
+      var sessionDate = sessionDateKey_(session);
+      if (!sessionDate) return;
+      if (baseline && sessionDate < baseline) return;
+      if (date && sessionDate > date) return;
+      var energy = toNumber(session.energyKwh);
+      if (energy !== null) billed += energy;
+    });
+    var pack = toNumber(snap.usablePackKwh);
+    if (pack === null) pack = latestPack;
+    var delta = netBatteryDeltaKwh(firstPct, snap.batteryPct, pack);
+    var adjusted = batteryAdjustedEnergyKwh(billed, delta);
+    var range100 = realWorldRangeAt100Km(pack, adjusted, distance);
+    return {
+      date: date,
+      odometerKm: km,
+      distanceKm: distance,
+      billedKwh: billed,
+      batteryAdjustedEnergyKwh: adjusted,
+      realWorldRangeAt100Km: range100,
+      realWorldRangeAtTargetKm: estimatedRangeAtPct(range100, target)
+    };
+  });
 }
 
 function lastOdometerBefore_(readings, dateKey) {
@@ -224,20 +407,16 @@ function monthlySummaries(sessions, snapshots) {
     var row = months[key];
     var start = key + '-01';
     var end = monthEndDate_(key);
-    var endReading = lastOdometerOnOrBefore_(readings, end);
-    var beforeReading = lastOdometerBefore_(readings, start);
+    var inMonth = readings.filter(function (row) {
+      return row.date >= start && row.date <= end;
+    });
     var distance = 0;
-    if (endReading && beforeReading) {
-      distance = Math.max(0, endReading.km - beforeReading.km);
-    } else if (endReading) {
-      var firstInMonth = null;
-      for (var i = 0; i < readings.length; i++) {
-        if (readings[i].date >= start && readings[i].date <= end) {
-          firstInMonth = readings[i];
-          break;
-        }
-      }
-      if (firstInMonth) distance = Math.max(0, endReading.km - firstInMonth.km);
+    if (inMonth.length) {
+      var maxInMonth = Math.max.apply(null, inMonth.map(function (row) { return row.km; }));
+      var minInMonth = Math.min.apply(null, inMonth.map(function (row) { return row.km; }));
+      var beforeReading = lastOdometerBefore_(readings, start);
+      var prior = beforeReading ? beforeReading.km : minInMonth;
+      distance = Math.max(0, maxInMonth - prior);
     }
     return {
       month: key,
@@ -488,6 +667,15 @@ if (typeof module !== 'undefined' && module.exports) {
     efficiencyKwhPer100Km: efficiencyKwhPer100Km,
     impliedHundredPercentRangeKm: impliedHundredPercentRangeKm,
     estimatedRangeAtPct: estimatedRangeAtPct,
+    netBatteryDeltaKwh: netBatteryDeltaKwh,
+    batteryAdjustedEnergyKwh: batteryAdjustedEnergyKwh,
+    realWorldRangeAt100Km: realWorldRangeAt100Km,
+    firstOdometerBatteryPct: firstOdometerBatteryPct,
+    latestOdometerBatteryPct: latestOdometerBatteryPct,
+    latestUsablePackKwh: latestUsablePackKwh,
+    billedEnergySinceBaseline: billedEnergySinceBaseline,
+    realWorldEfficiencyAndRange: realWorldEfficiencyAndRange,
+    realWorldRangeSeries: realWorldRangeSeries,
     distanceDrivenKm: distanceDrivenKm,
     baselineOdometerDate: baselineOdometerDate,
     sessionsOnOrAfterBaseline: sessionsOnOrAfterBaseline,

@@ -153,11 +153,20 @@ function writeMetricsFormulas_(sheet) {
     ['This Month Distance (km)', '=IFERROR(IF(COUNTIFS(Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + ',Odometer!C2:C,">0")=0,"",MAXIFS(Odometer!C2:C,Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + ')-IF(COUNTIFS(Odometer!B2:B,"<"&' + thisMonthStart + ',Odometer!C2:C,">0")=0,MINIFS(Odometer!C2:C,Odometer!B2:B,">="&' + thisMonthStart + ',Odometer!B2:B,"<"&' + nextMonthStart + '),MAXIFS(Odometer!C2:C,Odometer!B2:B,"<"&' + thisMonthStart + '))),"")'],
     ['Last Month Distance (km)', '=IFERROR(IF(COUNTIFS(Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ',Odometer!C2:C,">0")=0,"",MAXIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ')-IF(COUNTIFS(Odometer!B2:B,"<"&' + lastMonthStart + ',Odometer!C2:C,">0")=0,MINIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + '),MAXIFS(Odometer!C2:C,Odometer!B2:B,"<"&' + lastMonthStart + '))),"")'],
     ['This Month Avg $/km', '=IF(OR(B29="",B29=0),"",IFERROR(B23/B29,""))'],
-    ['Last Month Avg $/km', '=IF(OR(B30="",B30=0),"",IFERROR(B24/B30,""))']
+    ['Last Month Avg $/km', '=IF(OR(B30="",B30=0),"",IFERROR(B24/B30,""))'],
+    ['First Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,TRUE),1,3),"")'],
+    ['Latest Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,FALSE),1,3),"")'],
+    ['Net Battery Delta (kWh)', '=IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(B34)),NOT(ISNUMBER(B16))),0,(B33-B34)/100*B16)'],
+    ['Billed Energy Since Baseline (kWh)', '=IF(COUNT(Odometer!B2:B)=0,0,' + baselineEnergy + ')'],
+    ['Battery-Adjusted Energy (kWh)', '=B36+B35'],
+    ['Real-World Efficiency (kWh/100 km)', '=IF(OR(B5<=0,B37<=0),IFERROR(1/0),B37/B5*100)'],
+    ['Real-World Range at 100% (km)', '=IF(OR(B5<=0,B37<=0,NOT(ISNUMBER(B16)),B16<=0),IFERROR(1/0),IFERROR(B16/(B37/B5),IFERROR(1/0)))'],
+    ['Real-World Range at Target (km)', '=IF(OR(NOT(ISNUMBER(B39)),B39<=0),IFERROR(1/0),B39*B12/100)']
   ];
 
-  // Rows: B3 spent ... B12 target %, B13 efficiency, B14 projected spend, B15 degradation,
-  // B16 usable pack, B17-B22 session averages, B23-B32 month comparison.
+  // Rows: B3 spent ... B12 target %, B13 billed efficiency, B14 projected spend, B15 degradation,
+  // B16 usable pack, B17-B22 session averages, B23-B32 month comparison,
+  // B33-B40 battery-adjusted real-world efficiency and range.
   sheet.getRange(3, 1, kpiLabels.length, 1).setValues(kpiLabels.map(function (row) { return [row[0]]; }));
   sheet.getRange(3, 2, kpiLabels.length, 1).setFormulas(kpiLabels.map(function (row) { return [row[1]]; }));
   sheet.getRange(3, 1, kpiLabels.length, 1).setFontWeight('bold');
@@ -195,7 +204,7 @@ function writeMetricsFormulas_(sheet) {
   // Odometer-based efficiency series. Columns P-V are reserved for this spill only.
   sheet.getRange('P2').setValue('Efficiency Over Time');
   sheet.getRange('P2').setFontWeight('bold');
-  sheet.getRange('P3:V3').setValues([['Date', 'Odometer (km)', 'Distance (km)', 'Spend to Date', 'Cost per km', 'Range at Target (km)', 'Range at 100% (km)']]);
+  sheet.getRange('P3:V3').setValues([['Date', 'Odometer (km)', 'Distance (km)', 'Spend to Date', 'Cost per km', 'Rated @ Target', 'Rated @ 100%']]);
   sheet.getRange('P3:V3').setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange('P4').setFormula('=IFERROR(FILTER(Odometer!B2:B,Odometer!C2:C<>""),)');
   sheet.getRange('Q4').setFormula('=IFERROR(FILTER(Odometer!C2:C,Odometer!C2:C<>""),)');
@@ -234,13 +243,13 @@ function writeMetricsFormulas_(sheet) {
     '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(Z4:Z=0,"",AA4:AA/Z4:Z))),)'
   );
   sheet.getRange('AC4').setFormula(
-    '=IF(X4="","",MAP(X4:X,LAMBDA(m,IF(m="","",IFERROR(MAXIFS(Odometer!C:C,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0")-IF(COUNTIFS(Odometer!B:B,"<"&m,Odometer!C:C,">0")=0,MINIFS(Odometer!C:C,Odometer!B:B,">="&m,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0"),MAXIFS(Odometer!C:C,Odometer!B:B,"<"&m,Odometer!C:C,">0")),"")))))'
+    '=IF(X4="",IFERROR(1/0),BYROW(X4:X87,LAMBDA(m,IF(m="",IFERROR(1/0),IFERROR(LET(maxIn,MAXIFS(Odometer!C:C,Odometer!B:B,">="&m,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0"),minIn,MINIFS(Odometer!C:C,Odometer!B:B,">="&m,Odometer!B:B,"<"&EDATE(m,1),Odometer!C:C,">0"),prior,IF(COUNTIFS(Odometer!B:B,"<"&m,Odometer!C:C,">0")=0,minIn,MAXIFS(Odometer!C:C,Odometer!B:B,"<"&m,Odometer!C:C,">0")),dist,maxIn-prior,IF(OR(maxIn<=0,dist<=0),1/0,dist)),1/0)))))'
   );
   sheet.getRange('AD4').setFormula(
-    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(AC4:AC="", "", IF(AC4:AC=0,"",AA4:AA/AC4:AC)))),"")'
+    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(NOT(ISNUMBER(AC4:AC)),"",IF(AC4:AC<=0,"",AA4:AA/AC4:AC)))),"")'
   );
   sheet.getRange('AE4').setFormula(
-    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(AC4:AC="", "", IF(AC4:AC=0,"",Z4:Z/AC4:AC*100)))),"")'
+    '=IFERROR(ARRAYFORMULA(IF(X4:X="","",IF(NOT(ISNUMBER(AC4:AC)),"",IF(AC4:AC<=0,"",Z4:Z/AC4:AC*100)))),"")'
   );
 
   // Top stations grouped by Station Name only. Columns AG-AK reserved.
@@ -276,6 +285,28 @@ function writeMetricsFormulas_(sheet) {
   );
   writeBoundedRollingAverages_(sheet, 'AO', 'AP', 4, 200);
   writeBoundedRollingAverages_(sheet, 'AQ', 'AR', 4, 200);
+
+  // Real-world range series aligned to Efficiency Over Time dates. Columns AT-AU reserved.
+  // SUMIFS does not expand inside ARRAYFORMULA, so each snapshot uses BYROW.
+  sheet.getRange('AT2').setValue('Real-World Range');
+  sheet.getRange('AT2').setFontWeight('bold');
+  sheet.getRange('AT3:AU3').setValues([['Real-World Range at Target (km)', 'Real-World Range at 100% (km)']]);
+  sheet.getRange('AT3:AU3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('AU4').setFormula(
+    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(P4:P120,LAMBDA(dt,IF(dt="",IFERROR(1/0),IFERROR(LET(idx,MATCH(dt,P4:P120,0),dist,INDEX(R4:R120,idx),batt,INDEX(FILTER(Odometer!D2:D,Odometer!C2:C<>""),idx),packRaw,INDEX(FILTER(Odometer!H2:H,Odometer!C2:C<>""),idx),pack,IF(ISNUMBER(packRaw),packRaw,B16),billed,SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt),delta,IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(batt)),NOT(ISNUMBER(pack))),0,(B33-batt)/100*pack),energy,billed+delta,IF(OR(NOT(ISNUMBER(dist)),dist<=0,energy<=0,NOT(ISNUMBER(pack)),pack<=0),1/0,pack/(energy/dist))),1/0)))),IFERROR(1/0)))'
+  );
+  sheet.getRange('AT4').setFormula(
+    '=IFERROR(BYROW(AU4:AU120,LAMBDA(rng,IF(NOT(ISNUMBER(rng)),IFERROR(1/0),rng*B12/100))),IFERROR(1/0))'
+  );
+
+  // Last 12 monthly rows for Dashboard bar charts. Columns AW-AZ reserved.
+  sheet.getRange('AW2').setValue('Monthly Chart (Last 12)');
+  sheet.getRange('AW2').setFontWeight('bold');
+  sheet.getRange('AW3:AZ3').setValues([['Month', 'Energy (kWh)', 'Spend ($)', 'Distance (km)']]);
+  sheet.getRange('AW3:AZ3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('AW4').setFormula(
+    '=IFERROR(SORT(ARRAY_CONSTRAIN(SORT(FILTER(HSTACK(X4:X87,Z4:Z87,AA4:AA87,AC4:AC87),X4:X87<>""),1,FALSE),12,4),1,TRUE),)'
+  );
 
   applyMetricsNumberFormats_(sheet);
   sheet.setColumnWidth(1, 240);
@@ -322,6 +353,9 @@ function applyMetricsNumberFormats_(sheet) {
   sheet.getRange('B27:B28').setNumberFormat('0');
   sheet.getRange('B29:B30').setNumberFormat('0.0');
   sheet.getRange('B31:B32').setNumberFormat('$#,##0.000');
+  sheet.getRange('B33:B34').setNumberFormat('0.0');
+  sheet.getRange('B35:B37').setNumberFormat('0.00');
+  sheet.getRange('B38:B40').setNumberFormat('0.00');
 
   sheet.getRange('D4:D').setNumberFormat('yyyy-mm-dd');
   sheet.getRange('E4:E').setNumberFormat('0.00');
@@ -359,6 +393,12 @@ function applyMetricsNumberFormats_(sheet) {
   sheet.getRange('AN4:AN').setNumberFormat('0.0');
   sheet.getRange('AO4:AP').setNumberFormat('0.00');
   sheet.getRange('AQ4:AR').setNumberFormat('0.0');
+
+  sheet.getRange('AT4:AU').setNumberFormat('0.0');
+  sheet.getRange('AW4:AW').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('AX4:AX').setNumberFormat('0.00');
+  sheet.getRange('AY4:AY').setNumberFormat('$#,##0.00');
+  sheet.getRange('AZ4:AZ').setNumberFormat('0.0');
 }
 
 function readColumnValues_(sheet, column, startRow) {

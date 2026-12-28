@@ -146,17 +146,19 @@ The Dashboard cards show:
 - Distance driven
 - Average cost per km (charging spend on or after the first odometer baseline date)
 - Average cost per kWh
-- Estimated range at the target charge limit
-- Estimated range at 100%
+- Tesla rated range at the target charge limit, with 100% rated range in the subtitle
+- Real-world range at the target charge limit, with 100% real-world range and battery-adjusted kWh/100 km in the subtitle
 - Total sessions and locations
-- Efficiency in kWh/100 km
+- Billed efficiency in kWh/100 km
 - Projected month-end spend
 - Battery degradation versus the earliest usable-pack or 100% range reading
 - Latest usable pack size
 
 The Dashboard also includes a **This Month vs. Last Month** comparison, session averages and fee totals, a monthly summary table, and the top 10 stations by spend. Stations are grouped by location name only.
 
-The charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time, cumulative spend and energy, odometer progression, and battery health (rolling usable pack and implied 100% range).
+Real-world range uses billed charging energy plus the net battery state-of-charge change since the first odometer snapshot, so Sentry Mode, cabin heating, accessory drain, and charging losses are included. Tesla rated range still comes from the latest implied 100% EPA-style reading.
+
+The charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time (real-world and Tesla rated), monthly spend and energy for the last 12 months, monthly distance driven for the last 12 months, and battery health (rolling usable pack and implied 100% range).
 
 ## ChargeHub notes
 
@@ -249,7 +251,7 @@ npm install
 npm test
 ```
 
-Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, metric math, baseline cost-per-km, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
 
 CI runs the same `npm test` command on every push and pull request.
 

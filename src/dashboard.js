@@ -18,6 +18,8 @@ var DASHBOARD_WEEKLY_MAX_ROWS = 80;
 var DASHBOARD_SESSION_MAX_ROWS = 80;
 var DASHBOARD_ODOMETER_MAX_ROWS = 120;
 var DASHBOARD_BATTERY_MAX_ROWS = 120;
+var DASHBOARD_MONTHLY_CHART_MAX_ROWS = 12;
+var DASHBOARD_MONTHLY_CHART_DOMAIN_COL = 49;
 
 function renderDashboard(ss) {
   ss = ss || getSpreadsheet();
@@ -38,6 +40,7 @@ function renderDashboard(ss) {
   var pageRows = dashboardPageRowCount_();
   sheet.getRange(1, 1, pageRows, 16).setBackground(DASHBOARD_PAGE_BG);
   sheet.setRowHeights(1, pageRows, 24);
+  sheet.setRowHeights(5, 11, 26);
 
   for (var col = 1; col <= 16; col++) {
     sheet.setColumnWidth(col, 92);
@@ -69,10 +72,22 @@ function renderDashboard(ss) {
     { range: 'E5:F7', label: 'Distance Driven (km)', formula: '=Metrics!B5', format: '0.0' },
     { range: 'G5:H7', label: 'Avg Cost / km', formula: '=Metrics!B6', format: '$#,##0.000' },
     { range: 'A9:B11', label: 'Avg Cost / kWh', formula: '=Metrics!B7', format: '$#,##0.000' },
-    { range: 'C9:D11', label: 'Est. Range at Target (km)', formula: '=Metrics!B8', format: '0' },
-    { range: 'E9:F11', label: 'Est. Range at 100% (km)', formula: '=Metrics!B9', format: '0' },
+    {
+      range: 'C9:D11',
+      label: 'Tesla Rated Range @ 80%',
+      formula: '=Metrics!B8',
+      format: '0',
+      subtitleFormula: '"@ 100%: "&TEXT(Metrics!B9,"0")&" km"'
+    },
+    {
+      range: 'E9:F11',
+      label: 'Real-World Range @ 80%',
+      formula: '=Metrics!B40',
+      format: '0',
+      subtitleFormula: 'IF(ISNUMBER(Metrics!B39),"@ 100%: "&TEXT(Metrics!B39,"0")&" km","")&IF(ISNUMBER(Metrics!B38),IF(ISNUMBER(Metrics!B39)," · ","")&TEXT(Metrics!B38,"0.00")&" kWh/100 km","")'
+    },
     { range: 'G9:H11', label: 'Sessions & Locations', formula: '=Metrics!B10&" sessions · "&Metrics!B11&" locations"', format: '@' },
-    { range: 'A13:B15', label: 'Efficiency (kWh/100 km)', formula: '=Metrics!B13', format: '0.00' },
+    { range: 'A13:B15', label: 'Billed Efficiency (kWh/100 km)', formula: '=Metrics!B13', format: '0.00' },
     { range: 'C13:D15', label: 'Projected Month-end Spend', formula: '=Metrics!B14', format: '$#,##0.00' },
     { range: 'E13:F15', label: 'Battery Degradation', formula: '=Metrics!B15', format: '0.0%' },
     { range: 'G13:H15', label: 'Usable Pack (kWh)', formula: '=Metrics!B16', format: '0.00' }
@@ -108,11 +123,14 @@ function paintKpiCard_(sheet, card) {
   if (card.format === '@') {
     labelCell.setFormula('=IFERROR("' + card.label + '"&CHAR(10)&' + valueExpr + ',"' + card.label + '")');
   } else {
-    labelCell.setFormula(
-      '=IFERROR("' + card.label + '"&CHAR(10)&TEXT(' + valueExpr + ',"' + card.format + '"),"' + card.label + '")'
-    );
+    var formula = '=IFERROR("' + card.label + '"&CHAR(10)&TEXT(' + valueExpr + ',"' + card.format + '")';
+    if (card.subtitleFormula) {
+      formula += '&CHAR(10)&' + card.subtitleFormula;
+    }
+    formula += ',"' + card.label + '")';
+    labelCell.setFormula(formula);
   }
-  labelCell.setFontColor('#0f172a').setFontSize(12).setFontWeight('bold');
+  labelCell.setFontColor('#0f172a').setFontSize(11).setFontWeight('bold');
 }
 
 function paintSectionTitle_(sheet, a1, title) {
@@ -196,7 +214,7 @@ function paintMonthlySummary_(sheet) {
   ]]);
   sheet.getRange(headerRow, 1, 1, 8).setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange(firstDataRow, 1).setFormula(
-    '=IFERROR(ARRAY_CONSTRAIN(SORT(FILTER(Metrics!X4:AE,Metrics!X4:X<>""),1,FALSE),12,8),"")'
+    '=IFERROR(ARRAYFORMULA(IFERROR(ARRAY_CONSTRAIN(SORT(FILTER(Metrics!X4:AE,Metrics!X4:X<>""),1,FALSE),12,8),"")),"")'
   );
   sheet.getRange(firstDataRow, 1, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('yyyy-mm-dd');
   sheet.getRange(firstDataRow, 2, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('0');
@@ -274,6 +292,11 @@ function insertUsageCharts_(dashboard) {
   var sessionLast = metricsLastChartRow_(metrics, 9, DASHBOARD_SESSION_MAX_ROWS);
   var odometerLast = metricsLastChartRow_(metrics, 16, DASHBOARD_ODOMETER_MAX_ROWS);
   var batteryLast = metricsLastChartRow_(metrics, 39, DASHBOARD_BATTERY_MAX_ROWS);
+  var monthlyChartLast = metricsLastChartRow_(
+    metrics,
+    DASHBOARD_MONTHLY_CHART_DOMAIN_COL,
+    DASHBOARD_MONTHLY_CHART_MAX_ROWS
+  );
   var chartStartRow = DASHBOARD_CHART_START_ROW;
 
   var specs = [
@@ -301,21 +324,26 @@ function insertUsageCharts_(dashboard) {
     {
       title: 'Estimated Range Over Time (km)',
       type: Charts.ChartType.LINE,
-      ranges: [chartRangeA1_('P', 'P', odometerLast), chartRangeA1_('U', 'V', odometerLast)],
+      ranges: [
+        chartRangeA1_('P', 'P', odometerLast),
+        chartRangeA1_('AT', 'AT', odometerLast),
+        chartRangeA1_('U', 'V', odometerLast)
+      ],
       row: chartStartRow + DASHBOARD_CHART_ROW_SPAN,
       col: 8
     },
     {
-      title: 'Cumulative Spend ($) & Energy (kWh)',
-      type: Charts.ChartType.LINE,
-      ranges: [chartRangeA1_('I', 'I', sessionLast), chartRangeA1_('M', 'N', sessionLast)],
+      title: 'Monthly Spend ($) & Energy (kWh)',
+      type: Charts.ChartType.COLUMN,
+      ranges: [chartRangeA1_('AW', 'AY', monthlyChartLast)],
       row: chartStartRow + (DASHBOARD_CHART_ROW_SPAN * 2),
-      col: 1
+      col: 1,
+      dualAxis: true
     },
     {
-      title: 'Odometer Progression (km)',
-      type: Charts.ChartType.LINE,
-      ranges: [chartRangeA1_('P', 'Q', odometerLast)],
+      title: 'Monthly Distance Driven (km)',
+      type: Charts.ChartType.COLUMN,
+      ranges: [chartRangeA1_('AW', 'AW', monthlyChartLast), chartRangeA1_('AZ', 'AZ', monthlyChartLast)],
       row: chartStartRow + (DASHBOARD_CHART_ROW_SPAN * 2),
       col: 8
     },
@@ -349,6 +377,12 @@ function insertUsageCharts_(dashboard) {
       builder.setOption('pointSize', 5);
     }
 
+    if (spec.dualAxis) {
+      builder
+        .setOption('series', { 0: { targetAxisIndex: 0 }, 1: { targetAxisIndex: 1 } })
+        .setOption('vAxes', { 0: { title: 'kWh' }, 1: { title: 'Spend' } });
+    }
+
     spec.ranges.forEach(function (a1) {
       builder.addRange(metrics.getRange(a1));
     });
@@ -367,6 +401,8 @@ if (typeof module !== 'undefined' && module.exports) {
     dashboardPageRowCount_: dashboardPageRowCount_,
     isChartDataValue_: isChartDataValue_,
     lastChartDataRow_: lastChartDataRow_,
-    chartRangeA1_: chartRangeA1_
+    chartRangeA1_: chartRangeA1_,
+    DASHBOARD_MONTHLY_CHART_MAX_ROWS: DASHBOARD_MONTHLY_CHART_MAX_ROWS,
+    DASHBOARD_MONTHLY_CHART_DOMAIN_COL: DASHBOARD_MONTHLY_CHART_DOMAIN_COL
   };
 }

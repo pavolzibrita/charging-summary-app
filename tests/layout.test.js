@@ -24,6 +24,10 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(sheet, /AG4/);
     assert.match(sheet, /Battery Health/);
     assert.match(sheet, /AM4/);
+    assert.match(sheet, /Real-World Range/);
+    assert.match(sheet, /AT4/);
+    assert.match(sheet, /Monthly Chart \(Last 12\)/);
+    assert.match(sheet, /AW4/);
     assert.doesNotMatch(sheet, /A15'\)\.setValue\('Efficiency Over Time'\)/);
     assert.doesNotMatch(sheet, /getRange\('A16:F16'\)/);
     assert.match(sheet, /setNumberFormat\('yyyy-mm-dd'\)/);
@@ -43,6 +47,13 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(dashboard, /This Month vs\. Last Month/);
     assert.match(dashboard, /Top Stations by Energy & Cost/);
     assert.match(dashboard, /Battery Health Trend/);
+    assert.match(dashboard, /Tesla Rated Range @ 80%/);
+    assert.match(dashboard, /Real-World Range @ 80%/);
+    assert.match(dashboard, /Billed Efficiency \(kWh\/100 km\)/);
+    assert.match(dashboard, /Monthly Spend \(\$\) & Energy \(kWh\)/);
+    assert.match(dashboard, /Monthly Distance Driven \(km\)/);
+    assert.doesNotMatch(dashboard, /Cumulative Spend \(\$\) & Energy \(kWh\)/);
+    assert.doesNotMatch(dashboard, /Odometer Progression \(km\)/);
   });
 
   it('sizes chart ranges from populated Metrics rows and uses numeric blanks', () => {
@@ -60,6 +71,9 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(dashboard, /SpreadsheetApp\.flush\(\)/);
     assert.doesNotMatch(dashboard, /setOption\('chartArea'/);
     assert.doesNotMatch(dashboard, /setOption\('backgroundColor'/);
+    assert.match(dashboard, /setOption\('series', \{ 0: \{ targetAxisIndex: 0 \}, 1: \{ targetAxisIndex: 1 \} \}\)/);
+    assert.match(dashboard, /setOption\('vAxes', \{ 0: \{ title: 'kWh' \}, 1: \{ title: 'Spend' \} \}\)/);
+    assert.match(dashboard, /Charts\.ChartType\.COLUMN/);
     assert.doesNotMatch(dashboard, /D3:E80/);
     assert.doesNotMatch(dashboard, /I3:I80/);
     assert.doesNotMatch(dashboard, /P3:P120/);
@@ -87,6 +101,36 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(sheet, /getRange\('S4'\)\.setFormula\(/);
     assert.match(sheet, /BYROW\(P4:P120,LAMBDA\(dt,IF\(dt="",IFERROR\(1\/0\),SUMIFS\(Sessions!K2:K/);
     assert.doesNotMatch(sheet, /ARRAYFORMULA\(IF\(P4:P="",IFERROR\(1\/0\),SUMIFS\(Sessions!K2:K/);
+  });
+
+  it('computes monthly distance with BYROW and numeric blanks', () => {
+    const sheet = readSrc('sheet.js');
+    assert.match(sheet, /getRange\('AC4'\)\.setFormula\(/);
+    assert.match(sheet, /BYROW\(X4:X87,LAMBDA\(m,IF\(m="",IFERROR\(1\/0\)/);
+    assert.match(sheet, /MAXIFS\(Odometer!C:C,Odometer!B:B,">="&m,Odometer!B:B,"<"&EDATE\(m,1\)/);
+    assert.match(sheet, /MINIFS\(Odometer!C:C,Odometer!B:B,">="&m/);
+    assert.doesNotMatch(sheet, /MAP\(X4:X,LAMBDA\(m,IF\(m="","",IFERROR\(MAXIFS/);
+  });
+
+  it('adds battery-adjusted real-world efficiency, range, and BYROW snapshot series', () => {
+    const sheet = readSrc('sheet.js');
+    const dashboard = readSrc('dashboard.js');
+    assert.match(sheet, /INDEX\(SORT\(FILTER\(Odometer!B2:D,Odometer!C2:C<>""\),1,TRUE\),1,3\)/);
+    assert.match(sheet, /Net Battery Delta \(kWh\)/);
+    assert.match(sheet, /\(B33-B34\)\/100\*B16/);
+    assert.match(sheet, /Battery-Adjusted Energy \(kWh\)/);
+    assert.match(sheet, /Real-World Efficiency \(kWh\/100 km\)/);
+    assert.match(sheet, /Real-World Range at 100% \(km\)/);
+    assert.match(sheet, /Real-World Range at Target \(km\)/);
+    assert.match(sheet, /BYROW\(P4:P120,LAMBDA\(dt,IF\(dt="",IFERROR\(1\/0\),IFERROR\(LET\(idx,MATCH\(dt,P4:P120,0\)/);
+    assert.match(sheet, /SUMIFS\(Sessions!F2:F,Sessions!D2:D,">="&MIN\(Odometer!B2:B\),Sessions!D2:D,"<="&dt\)/);
+    assert.match(sheet, /BYROW\(AU4:AU120,LAMBDA\(rng,IF\(NOT\(ISNUMBER\(rng\)\),IFERROR\(1\/0\),rng\*B12\/100\)\)\)/);
+    assert.match(dashboard, /chartRangeA1_\('AT', 'AT', odometerLast\)/);
+    assert.match(dashboard, /chartRangeA1_\('AW', 'AY', monthlyChartLast\)/);
+    assert.match(dashboard, /chartRangeA1_\('AZ', 'AZ', monthlyChartLast\)/);
+    assert.match(dashboard, /Metrics!B40/);
+    assert.match(dashboard, /@ 100%/);
+    assert.match(dashboard, /kWh\/100 km/);
   });
 
   it('spills Range at Target and Range at 100% with ARRAYFORMULA blanks', () => {
