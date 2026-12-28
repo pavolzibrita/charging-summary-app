@@ -2,6 +2,8 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 const { metrics, config } = require('./load');
 
 describe('metric math', () => {
@@ -123,6 +125,52 @@ describe('metric math', () => {
     assert.ok(Math.abs(series[1].realWorldRangeAtTargetKm - result.realWorldRangeAtTargetKm) < 1e-9);
     assert.equal(metrics.realWorldRangeAt100Km(82.27, 0, 1280.91), null);
     assert.equal(metrics.realWorldRangeAt100Km(82.27, 269.14, 0), null);
+  });
+
+  it('normalizes 0..100 and 0..1 battery % to the same real-world range', () => {
+    const sessions = [
+      { date: '2026-12-05', energyKwh: 100.00, totalCost: 40 },
+      { date: '2026-12-20', energyKwh: 127.18, totalCost: 50 }
+    ];
+    const percentScale = [
+      { date: '2026-12-01', odometerKm: 19, batteryPct: 80, usablePackKwh: 82.10 },
+      { date: '2026-12-28', odometerKm: 1299.91, batteryPct: 29, usablePackKwh: 82.27 }
+    ];
+    const fractionScale = [
+      { date: '2026-12-01', odometerKm: 19, batteryPct: 0.8, usablePackKwh: 82.10 },
+      { date: '2026-12-28', odometerKm: 1299.91, batteryPct: 0.29, usablePackKwh: 82.27 }
+    ];
+
+    assert.equal(metrics.normalizeBatteryFraction(80), 0.8);
+    assert.equal(metrics.normalizeBatteryFraction(0.8), 0.8);
+    assert.equal(metrics.normalizeBatteryFraction(29), 0.29);
+    assert.equal(metrics.normalizeBatteryFraction(0.29), 0.29);
+    assert.equal(metrics.netBatteryDeltaKwh(80, 29, 82.27), metrics.netBatteryDeltaKwh(0.8, 0.29, 82.27));
+    assert.equal(metrics.netBatteryDeltaKwh(0.8, 29, 82.27), metrics.netBatteryDeltaKwh(80, 0.29, 82.27));
+
+    const fromPercent = metrics.realWorldEfficiencyAndRange(sessions, percentScale, 80);
+    const fromFraction = metrics.realWorldEfficiencyAndRange(sessions, fractionScale, 80);
+    assert.equal(fromPercent.realWorldRangeAtTargetKm, fromFraction.realWorldRangeAtTargetKm);
+    assert.equal(fromPercent.realWorldRangeAt100Km, fromFraction.realWorldRangeAt100Km);
+    assert.equal(fromPercent.realWorldEfficiencyKwhPer100Km, fromFraction.realWorldEfficiencyKwhPer100Km);
+    assert.ok(Math.abs(fromPercent.realWorldRangeAtTargetKm - 313.3) < 0.1);
+    assert.ok(Math.abs(fromPercent.realWorldRangeAt100Km - 391.6) < 0.1);
+    assert.ok(Math.abs(fromPercent.realWorldEfficiencyKwhPer100Km - 21.01) < 0.01);
+    assert.ok(Math.abs(fromFraction.realWorldRangeAtTargetKm - 313.3) < 0.1);
+    assert.ok(Math.abs(fromFraction.realWorldRangeAt100Km - 391.6) < 0.1);
+    assert.ok(Math.abs(fromFraction.realWorldEfficiencyKwhPer100Km - 21.01) < 0.01);
+
+    const seriesPercent = metrics.realWorldRangeSeries(sessions, percentScale, 80);
+    const seriesFraction = metrics.realWorldRangeSeries(sessions, fractionScale, 80);
+    assert.equal(seriesPercent[1].realWorldRangeAtTargetKm, seriesFraction[1].realWorldRangeAtTargetKm);
+    assert.ok(Math.abs(seriesFraction[1].realWorldRangeAtTargetKm - 313.3) < 0.1);
+
+    const sheet = fs.readFileSync(path.join(__dirname, '..', 'src', 'sheet.js'), 'utf8');
+    assert.match(sheet, /IF\(B33>1,B33\/100,B33\)/);
+    assert.match(sheet, /IF\(B34>1,B34\/100,B34\)/);
+    assert.match(sheet, /IF\(batt>1,batt\/100,batt\)/);
+    assert.doesNotMatch(sheet, /\(B33-B34\)\/100\*B16/);
+    assert.doesNotMatch(sheet, /\(B33-batt\)\/100\*pack/);
   });
 });
 

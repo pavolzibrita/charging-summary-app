@@ -117,7 +117,13 @@ describe('Metrics and Dashboard layout', () => {
     const dashboard = readSrc('dashboard.js');
     assert.match(sheet, /INDEX\(SORT\(FILTER\(Odometer!B2:D,Odometer!C2:C<>""\),1,TRUE\),1,3\)/);
     assert.match(sheet, /Net Battery Delta \(kWh\)/);
-    assert.match(sheet, /\(B33-B34\)\/100\*B16/);
+    assert.match(sheet, /IF\(B33>1,B33\/100,B33\)/);
+    assert.match(sheet, /IF\(B34>1,B34\/100,B34\)/);
+    assert.match(sheet, /\(IF\(B33>1,B33\/100,B33\)-IF\(B34>1,B34\/100,B34\)\)\*B16/);
+    assert.match(sheet, /IF\(batt>1,batt\/100,batt\)/);
+    assert.match(sheet, /\(IF\(B33>1,B33\/100,B33\)-IF\(batt>1,batt\/100,batt\)\)\*pack/);
+    assert.doesNotMatch(sheet, /\(B33-B34\)\/100\*B16/);
+    assert.doesNotMatch(sheet, /\(B33-batt\)\/100\*pack/);
     assert.match(sheet, /Battery-Adjusted Energy \(kWh\)/);
     assert.match(sheet, /Real-World Efficiency \(kWh\/100 km\)/);
     assert.match(sheet, /Real-World Range at 100% \(km\)/);

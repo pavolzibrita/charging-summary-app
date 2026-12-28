@@ -156,7 +156,7 @@ function writeMetricsFormulas_(sheet) {
     ['Last Month Avg $/km', '=IF(OR(B30="",B30=0),"",IFERROR(B24/B30,""))'],
     ['First Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,TRUE),1,3),"")'],
     ['Latest Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,FALSE),1,3),"")'],
-    ['Net Battery Delta (kWh)', '=IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(B34)),NOT(ISNUMBER(B16))),0,(B33-B34)/100*B16)'],
+    ['Net Battery Delta (kWh)', '=IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(B34)),NOT(ISNUMBER(B16))),0,(IF(B33>1,B33/100,B33)-IF(B34>1,B34/100,B34))*B16)'],
     ['Billed Energy Since Baseline (kWh)', '=IF(COUNT(Odometer!B2:B)=0,0,' + baselineEnergy + ')'],
     ['Battery-Adjusted Energy (kWh)', '=B36+B35'],
     ['Real-World Efficiency (kWh/100 km)', '=IF(OR(B5<=0,B37<=0),IFERROR(1/0),B37/B5*100)'],
@@ -293,7 +293,7 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('AT3:AU3').setValues([['Real-World Range at Target (km)', 'Real-World Range at 100% (km)']]);
   sheet.getRange('AT3:AU3').setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange('AU4').setFormula(
-    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(P4:P120,LAMBDA(dt,IF(dt="",IFERROR(1/0),IFERROR(LET(idx,MATCH(dt,P4:P120,0),dist,INDEX(R4:R120,idx),batt,INDEX(FILTER(Odometer!D2:D,Odometer!C2:C<>""),idx),packRaw,INDEX(FILTER(Odometer!H2:H,Odometer!C2:C<>""),idx),pack,IF(ISNUMBER(packRaw),packRaw,B16),billed,SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt),delta,IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(batt)),NOT(ISNUMBER(pack))),0,(B33-batt)/100*pack),energy,billed+delta,IF(OR(NOT(ISNUMBER(dist)),dist<=0,energy<=0,NOT(ISNUMBER(pack)),pack<=0),1/0,pack/(energy/dist))),1/0)))),IFERROR(1/0)))'
+    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(P4:P120,LAMBDA(dt,IF(dt="",IFERROR(1/0),IFERROR(LET(idx,MATCH(dt,P4:P120,0),dist,INDEX(R4:R120,idx),batt,INDEX(FILTER(Odometer!D2:D,Odometer!C2:C<>""),idx),packRaw,INDEX(FILTER(Odometer!H2:H,Odometer!C2:C<>""),idx),pack,IF(ISNUMBER(packRaw),packRaw,B16),billed,SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt),delta,IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(batt)),NOT(ISNUMBER(pack))),0,(IF(B33>1,B33/100,B33)-IF(batt>1,batt/100,batt))*pack),energy,billed+delta,IF(OR(NOT(ISNUMBER(dist)),dist<=0,energy<=0,NOT(ISNUMBER(pack)),pack<=0),1/0,pack/(energy/dist))),1/0)))),IFERROR(1/0)))'
   );
   sheet.getRange('AT4').setFormula(
     '=IFERROR(BYROW(AU4:AU120,LAMBDA(rng,IF(NOT(ISNUMBER(rng)),IFERROR(1/0),rng*B12/100))),IFERROR(1/0))'
