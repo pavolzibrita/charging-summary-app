@@ -1,1 +1,254 @@
-# charging-summary-app
+# Charging Summary
+
+Charging Summary is a zero-cost, low-maintenance EV charging tracker that runs inside **Google Apps Script** and **Google Sheets**. It pulls public-network receipts and Tesla charging history into one spreadsheet, records odometer snapshots, and presents a web-style **Dashboard** as the first tab.
+
+The idea is simple: keep the family's charging history in a Sheet you already know how to share, version the automation on GitHub, and avoid a paid backend. ChargeHub receipts are read with native Gmail access. Tesla sessions and vehicle range come from the official Fleet API. Everything else is formulas, charts, and a time-driven trigger.
+
+This repository is public. It contains **no** personal data, tokens, VINs, or spreadsheet IDs. Each household deploys its own copy and stores secrets in Apps Script Script Properties.
+
+## What it does
+
+- Syncs ChargeHub charging-session receipts from Gmail.
+- Syncs Tesla Supercharger / Tesla charging history from the Fleet API.
+- Records odometer, battery %, charge limit, rated range, and an estimated usable pack size.
+- Deduplicates sessions by `Session ID` so re-running sync is safe.
+- Writes four tabs: `Dashboard`, `Sessions`, `Odometer`, `Metrics`.
+- Shows all-time KPIs and trend charts for overall usage. Charts are **not** split by Tesla vs ChargeHub.
+- Adds a **Charging Summary** menu in the spreadsheet.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Gmail[ChargeHub receipt emails] --> ChargeHub[ChargeHub provider]
+  TeslaAPI[Tesla Fleet API] --> Tesla[Tesla provider]
+  ChargeHub --> Registry[Provider registry]
+  Tesla --> Registry
+  Registry --> Sync[syncAll / menu / trigger]
+  Sync --> Sessions[Sessions tab]
+  Sync --> Odometer[Odometer tab]
+  Sessions --> Metrics[Metrics formulas]
+  Odometer --> Metrics
+  Metrics --> Dashboard[Dashboard KPIs and charts]
+```
+
+Providers implement a small interface (`id`, `name`, `syncSessions(ctx)`, optional `syncOdometer(ctx)`). Adding FLO, Electrify Canada/America, Shell Recharge, Ivy, or another network is a new file plus a `registerProvider()` call. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Repository layout
+
+```text
+appsscript.json          Apps Script manifest and OAuth scopes
+src/config.js            Script Property configuration
+src/providers/           ChargeHub, Tesla, and the provider registry
+src/sheet.js             Tab setup, append-only writers, Metrics formulas
+src/dashboard.js         Dashboard styling, KPI cards, charts
+src/main.js              Menu, triggers, and sync entry points
+tests/                   Node unit tests and synthetic fixtures
+docs/tesla-fleet-api.md  Tesla Fleet API onboarding
+```
+
+## Installation and deployment
+
+### 1. Create the Google Sheet and Apps Script project
+
+1. Create a Google Sheet named something generic, such as `Charging Summary`.
+2. In the Sheet, open **Extensions → Apps Script**.
+3. Note the Script ID from **Project Settings**. You will put it in a local `.clasp.json`, not in Git.
+
+Enable the Apps Script API for the Google account that owns the script:
+
+1. Open [script.google.com/home/usersettings](https://script.google.com/home/usersettings).
+2. Turn **Google Apps Script API** on.
+
+### 2. Push the code with clasp
+
+```bash
+git clone https://github.com/YOUR_GITHUB_USERNAME/charging-summary-app.git
+cd charging-summary-app
+npm install
+cp .clasp.json.example .clasp.json
+```
+
+Edit `.clasp.json` and replace `YOUR_APPS_SCRIPT_ID` with your Script ID. Then:
+
+```bash
+npx clasp login
+npm run push
+```
+
+`npm run open` opens the Apps Script editor. `npm run logs` shows recent executions.
+
+### 3. Optional GitHub Actions deploy
+
+The workflow in `.github/workflows/deploy.yml` can run `clasp push` on `main` or by manual dispatch. It skips safely when secrets are missing.
+
+Add these repository secrets only if you want auto-deploy:
+
+| Secret | Contents |
+| --- | --- |
+| `CLASP_SCRIPT_ID` | Your Apps Script ID |
+| `CLASP_RC_JSON` | The full contents of `~/.clasprc.json` after `clasp login` |
+
+Do not commit those files.
+
+### 4. Set Script Properties
+
+In the Apps Script editor open **Project Settings → Script Properties**.
+
+| Key | Required | Default / notes |
+| --- | --- | --- |
+| `SPREADSHEET_ID` | Only if the script is standalone | Leave empty for a container-bound script |
+| `TIMEZONE` | No | `America/Toronto`, or the spreadsheet timezone |
+| `CURRENCY` | No | `CAD` |
+| `CHARGEHUB_ENABLED` | No | `true` |
+| `CHARGEHUB_GMAIL_QUERY` | No | `from:passport@chargehub.com subject:"Charging Session Receipt"` |
+| `CHARGEHUB_PROCESSED_LABEL` | No | `ChargingSummary/Processed` |
+| `TESLA_ENABLED` | No | `false` until Fleet API is configured |
+| `TESLA_CLIENT_ID` | If Tesla is enabled | From the Tesla developer app |
+| `TESLA_CLIENT_SECRET` | Recommended | From the Tesla developer app |
+| `TESLA_REFRESH_TOKEN` | If Tesla is enabled | From the OAuth flow |
+| `TESLA_REGION` | No | `auto`, `na`, or `eu` |
+| `TESLA_VIN` | No | Leave empty to use the first vehicle |
+| `TESLA_ALLOW_WAKE` | No | `false` so sleeping cars stay asleep |
+| `DEFAULT_USABLE_PACK_KWH` | No | Fallback pack size if telemetry has no counters yet |
+| `TARGET_CHARGE_LIMIT_PCT` | No | `80` |
+
+Tesla onboarding is documented in [docs/tesla-fleet-api.md](docs/tesla-fleet-api.md): generate the EC `prime256v1` key pair, host `.well-known/appspecific/com.tesla.3p.public-key.pem`, create the developer app, register the partner domain in NA and/or EU, complete OAuth, and store the refresh token.
+
+### 5. Authorize and set up the sheet
+
+1. In the Apps Script editor, run `setupSheet()`.
+2. Approve Gmail, Sheets, external request, and trigger permissions.
+3. Confirm the Sheet now has `Dashboard`, `Sessions`, `Odometer`, and `Metrics`.
+4. Run `syncAll()` once.
+5. Run `installTriggers()` to sync every six hours.
+
+The first run can take a minute if Gmail has a long receipt history.
+
+## How to use and share
+
+1. Open the Sheet. The first tab is **Dashboard**.
+2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger.
+3. Share the Sheet with family members who should see costs and range. Give edit access only to people who should run the menu.
+4. Add a baseline odometer so distance and cost-per-km are meaningful:
+   - Open the **Odometer** tab.
+   - Insert a row with the delivery date and the delivery odometer in **kilometres**.
+   - Leave the other telemetry columns empty if you do not have them.
+5. Change the target charge limit in `Dashboard!D3` if the household usually charges to a value other than 80%.
+
+The Dashboard cards show:
+
+- Total spent
+- Total energy
+- Distance driven
+- Average cost per km
+- Average cost per kWh
+- Estimated range at the target charge limit
+- Estimated range at 100%
+- Total sessions and locations
+
+The six charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time, cumulative spend and energy, and odometer progression.
+
+## ChargeHub notes
+
+ChargeHub sync uses `GmailApp.search()`, which runs as the Google account that authorized the script. That avoids the short refresh-token lifetime that personal Gmail OAuth clients often hit.
+
+Processed threads receive the `ChargingSummary/Processed` label. Sessions are still deduplicated by receipt / session id, so removing the label and syncing again will not duplicate rows.
+
+The parser accepts plain-text receipts and falls back to HTML. Free `$0` sessions are kept.
+
+## Tesla notes
+
+- Token refresh writes any rotated `refresh_token` back to Script Properties immediately.
+- `TESLA_REGION=auto` queries both NA and EU Fleet API hosts and merges sessions by `sessionId`. An account's home region can differ from the country where the car is driven.
+- History parsing extracts pre-tax charging cost, tax, total cost, kWh, duration, site name, session id, and invoice number.
+- Odometer miles are converted to kilometres.
+- `TESLA_ALLOW_WAKE` defaults to `false`. Sleeping vehicles are not woken.
+
+## Extending with a new charging network
+
+1. Add `src/providers/<network>.js`.
+2. Parse the network's email or API into the session shape described in [CONTRIBUTING.md](CONTRIBUTING.md).
+3. Call `registerProvider()`.
+4. Add Script Properties if the provider needs an enable flag or query.
+5. Add synthetic fixtures and run `npm test`.
+
+The registry is the only integration point. Sheet writing, deduplication, and the Dashboard stay unchanged.
+
+## AI prompt recipes
+
+Paste these into an AI coding assistant together with this repository. Ask it to keep placeholders and synthetic fixtures only.
+
+### Add a new receipt parser
+
+```text
+Add a new charging-network provider to this Google Apps Script project.
+Network name: Example Network
+Receipt sender: receipts@example-network.test
+The email contains session id, start time, duration, kWh, station name, address,
+activation fee, charging cost, idle fee, tax, and total.
+Follow src/providers/chargehub.js and the provider interface in src/providers/registry.js.
+Keep parsing in a pure function that Node tests can call.
+Add synthetic fixtures under tests/fixtures and a tests/example-network.test.js file.
+Do not include real emails, names, addresses, or tokens.
+Run npm test.
+```
+
+### Add an API-based provider
+
+```text
+Add a provider that fetches charging sessions from Example Network's HTTPS API.
+Read the API key from Script Properties as EXAMPLE_NETWORK_API_KEY.
+Register the provider in src/providers/example-network.js.
+Map API fields onto the existing Sessions columns and dedupe by sessionId.
+Document the new Script Properties in README.md.
+Use placeholder URLs and synthetic JSON fixtures only.
+```
+
+### Tweak Dashboard charts
+
+```text
+Update src/dashboard.js and src/sheet.js so the Dashboard keeps the same eight KPI cards
+but changes chart 2 to show weekly average cost per kWh instead of per-session cost per kWh.
+Keep charts focused on overall usage. Do not split Tesla vs ChargeHub.
+Preserve the dark-slate header and non-overlapping chart layout.
+```
+
+### Add a weekly summary email
+
+```text
+Add a sendWeeklySummary() function that emails a short plain-text digest to the
+address stored in Script Property SUMMARY_EMAIL_TO.
+Include total spent this week, energy, session count, and current estimated range.
+Install it from installTriggers() as a Monday morning trigger.
+Do not hard-code any email address. Default SUMMARY_EMAIL_TO to empty and skip sending
+when it is unset.
+```
+
+### Add a monthly CSV export
+
+```text
+Add exportMonthlyCsv() that writes last month's Sessions rows to a CSV file in Drive
+and logs the file URL. Keep the function idempotent and free of personal data in source.
+```
+
+## Local tests
+
+```bash
+npm install
+npm test
+```
+
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, metric math, config validation, and the provider registry.
+
+CI runs the same `npm test` command on every push and pull request.
+
+## Privacy
+
+- `.clasp.json`, `.clasprc.json`, `.env*`, `node_modules/`, and `*.pem` private keys are gitignored.
+- Ship copy: `.clasp.json.example`.
+- If you fork this project, scan your diff for tokens and personal identifiers before pushing.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,65 @@
+{
+  "data": [
+    {
+      "sessionId": 9001001,
+      "vin": "00000000-0000-0000-0000-000000000000",
+      "siteLocationName": "Sample City Supercharger",
+      "chargeStartDateTime": "2026-03-16T11:00:00-04:00",
+      "chargeStopDateTime": "2026-03-16T11:28:00-04:00",
+      "unlatchDateTime": "2026-03-16T11:29:00-04:00",
+      "siteAddress": {
+        "streetNumber": "50",
+        "street": "Example Road",
+        "city": "Sample City",
+        "state": "EX",
+        "postalCode": "A1A 1A1",
+        "country": "Canada"
+      },
+      "fees": [
+        {
+          "feeType": "CHARGING",
+          "currencyCode": "CAD",
+          "usageBase": 31.5,
+          "totalBase": 14.18,
+          "totalDue": 16.02,
+          "uom": "kwh"
+        },
+        {
+          "feeType": "PARKING",
+          "currencyCode": "CAD",
+          "usageBase": 4,
+          "totalBase": 2.00,
+          "totalDue": 2.26,
+          "uom": "min"
+        }
+      ],
+      "invoices": [
+        {
+          "fileName": "INV-9001001.pdf",
+          "contentId": "00000000-0000-0000-0000-000000000000",
+          "invoiceType": "IMMEDIATE"
+        }
+      ]
+    },
+    {
+      "sessionId": 9001002,
+      "vin": "00000000-0000-0000-0000-000000000000",
+      "siteLocationName": "Sample City Supercharger",
+      "chargeStartDateTime": "2026-03-18T08:00:00-04:00",
+      "chargeStopDateTime": "2026-03-18T08:20:00-04:00",
+      "fees": [
+        {
+          "feeType": "CHARGING",
+          "currencyCode": "CAD",
+          "usageBase": 18.0,
+          "totalBase": 8.10,
+          "totalDue": 8.10,
+          "uom": "kwh"
+        }
+      ],
+      "invoices": []
+    }
+  ],
+  "hasMoreData": false,
+  "totalResults": 2
+}
