@@ -17,11 +17,19 @@
  *
  * To add a network, create src/providers/<network>.js, implement the interface,
  * and call registerProvider(...) at the bottom of that file.
+ *
+ * Apps Script V8 executes files alphabetically, so chargehub.js can call
+ * registerProvider() before this file's assignment runs. `var` is hoisted as
+ * undefined, so the registry must tolerate a missing array and must not wipe
+ * providers that registered during that window.
  */
 
-var PROVIDER_REGISTRY_ = [];
+var PROVIDER_REGISTRY_ = PROVIDER_REGISTRY_ || [];
 
 function registerProvider(provider) {
+  if (!PROVIDER_REGISTRY_) {
+    PROVIDER_REGISTRY_ = [];
+  }
   if (!provider || !provider.id) {
     throw new Error('Provider must include an id.');
   }
@@ -58,6 +66,9 @@ function enqueueProvider_(provider) {
 }
 
 function getRegisteredProviders() {
+  if (!PROVIDER_REGISTRY_) {
+    PROVIDER_REGISTRY_ = [];
+  }
   flushPendingProviders_();
   return PROVIDER_REGISTRY_.slice();
 }
@@ -82,12 +93,17 @@ function resetProviderRegistryForTests() {
   }
 }
 
+function forceProviderRegistryUndefinedForTests() {
+  PROVIDER_REGISTRY_ = undefined;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     registerProvider: registerProvider,
     getEnabledProviders: getEnabledProviders,
     getRegisteredProviders: getRegisteredProviders,
     enqueueProvider_: enqueueProvider_,
-    resetProviderRegistryForTests: resetProviderRegistryForTests
+    resetProviderRegistryForTests: resetProviderRegistryForTests,
+    forceProviderRegistryUndefinedForTests: forceProviderRegistryUndefinedForTests
   };
 }

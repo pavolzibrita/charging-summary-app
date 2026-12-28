@@ -1,0 +1,32 @@
+Charging Session Receipt
+
+*Transaction ID*
+
+01234567
+
+*Network Operator*
+
+ExampleNetwork
+
+*Location*
+
+*100 Example Drive* ( https://chargehub.com/en/full-details-page.html?locId=12345 )
+
+*Address*
+
+100 Example Drive, Example City, ON, A1A 1A1
+
+*Session Start Date*
+
+2026-12-26 2:08:01 PM
+
+*Session Duration*
+
+1h 50m 22s
+
+*Energy Used*
+
+11.1 kWh
+
+Network Fee $2.79 CAD Activation Fee $0.66 CAD Subtotal $3.45 CAD Taxes Total (see details below) $0.09 CAD
+Total Cost $3.54 CAD Total Cost Deducted from Your Balance $3.54 CAD
