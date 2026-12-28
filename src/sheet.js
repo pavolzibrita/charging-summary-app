@@ -104,6 +104,7 @@ function setupSheet() {
   odometer.autoResizeColumns(1, ODOMETER_HEADERS.length);
 
   writeMetricsFormulas_(metrics);
+  SpreadsheetApp.flush();
   renderDashboard(ss);
   updateLastSynced_(ss, '');
   SpreadsheetApp.flush();
@@ -170,13 +171,13 @@ function writeMetricsFormulas_(sheet) {
     '=IFERROR(SORT(UNIQUE(FILTER(Sessions!Q2:Q,Sessions!Q2:Q<>""))),)'
   );
   sheet.getRange('E4').setFormula(
-    '=IF(D4="","",ARRAYFORMULA(IF(D4:D="","",SUMIF(Sessions!Q2:Q,D4:D,Sessions!F2:F))))'
+    '=IF(D4="",IFERROR(1/0),ARRAYFORMULA(IF(D4:D="",IFERROR(1/0),SUMIF(Sessions!Q2:Q,D4:D,Sessions!F2:F))))'
   );
   sheet.getRange('F4').setFormula(
-    '=IF(D4="","",ARRAYFORMULA(IF(D4:D="","",SUMIF(Sessions!Q2:Q,D4:D,Sessions!K2:K))))'
+    '=IF(D4="",IFERROR(1/0),ARRAYFORMULA(IF(D4:D="",IFERROR(1/0),SUMIF(Sessions!Q2:Q,D4:D,Sessions!K2:K))))'
   );
   sheet.getRange('G4').setFormula(
-    '=IF(D4="","",ARRAYFORMULA(IF(D4:D="","",COUNTIF(Sessions!Q2:Q,D4:D))))'
+    '=IF(D4="",IFERROR(1/0),ARRAYFORMULA(IF(D4:D="",IFERROR(1/0),COUNTIF(Sessions!Q2:Q,D4:D))))'
   );
 
   // Session progression. Columns I-N are reserved for this spill only.
@@ -187,9 +188,9 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('I4').setFormula('=IFERROR(FILTER(Sessions!D2:D,Sessions!A2:A<>""),)');
   sheet.getRange('J4').setFormula('=IFERROR(FILTER(Sessions!F2:F,Sessions!A2:A<>""),)');
   sheet.getRange('K4').setFormula('=IFERROR(FILTER(Sessions!K2:K,Sessions!A2:A<>""),)');
-  sheet.getRange('L4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="","",IF(J4:J=0,"",K4:K/J4:J))),)');
-  sheet.getRange('M4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="","",SUMIF(ROW(K4:K),"<="&ROW(K4:K),K4:K))),)');
-  sheet.getRange('N4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="","",SUMIF(ROW(J4:J),"<="&ROW(J4:J),J4:J))),)');
+  sheet.getRange('L4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="",IFERROR(1/0),IF(J4:J=0,IFERROR(1/0),K4:K/J4:J))),)');
+  sheet.getRange('M4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="",IFERROR(1/0),SUMIF(ROW(K4:K),"<="&ROW(K4:K),K4:K))),)');
+  sheet.getRange('N4').setFormula('=IFERROR(ARRAYFORMULA(IF(I4:I="",IFERROR(1/0),SUMIF(ROW(J4:J),"<="&ROW(J4:J),J4:J))),)');
 
   // Odometer-based efficiency series. Columns P-V are reserved for this spill only.
   sheet.getRange('P2').setValue('Efficiency Over Time');
@@ -198,11 +199,11 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('P3:V3').setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange('P4').setFormula('=IFERROR(FILTER(Odometer!B2:B,Odometer!C2:C<>""),)');
   sheet.getRange('Q4').setFormula('=IFERROR(FILTER(Odometer!C2:C,Odometer!C2:C<>""),)');
-  sheet.getRange('R4').setFormula('=IFERROR(ARRAYFORMULA(IF(Q4:Q="","",Q4:Q-MIN(FILTER(Odometer!C2:C,Odometer!C2:C<>"")))),"")');
+  sheet.getRange('R4').setFormula('=IFERROR(ARRAYFORMULA(IF(Q4:Q="",IFERROR(1/0),Q4:Q-MIN(FILTER(Odometer!C2:C,Odometer!C2:C<>"")))),IFERROR(1/0))');
   sheet.getRange('S4').setFormula(
-    '=IF(COUNT(Odometer!B2:B)=0,"",IFERROR(ARRAYFORMULA(IF(P4:P="","",SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&P4:P))),))'
+    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(ARRAYFORMULA(IF(P4:P="",IFERROR(1/0),SUMIFS(Sessions!K2:K,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&P4:P))),IFERROR(1/0)))'
   );
-  sheet.getRange('T4').setFormula('=IFERROR(ARRAYFORMULA(IF(R4:R="","",IF(R4:R=0,"",S4:S/R4:R))),)');
+  sheet.getRange('T4').setFormula('=IFERROR(ARRAYFORMULA(IF(P4:P="",IFERROR(1/0),IF(NOT(ISNUMBER(R4:R)),IFERROR(1/0),IF(R4:R=0,IFERROR(1/0),S4:S/R4:R)))),)');
   sheet.getRange('U4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>"")*B12/100,)');
   sheet.getRange('V4').setFormula('=IFERROR(FILTER(Odometer!G2:G,Odometer!C2:C<>""),)');
 
@@ -244,10 +245,10 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('AG3:AK3').setValues([['Station Name', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh']]);
   sheet.getRange('AG3:AK3').setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange('AG4').setFormula(
-    '=IFERROR(QUERY(Sessions!A2:P,"select M, count(A), sum(F), sum(K) where M is not null and M <> \'\' group by M order by sum(K) desc limit 10",0),)'
+    '=IFERROR(QUERY(Sessions!A2:P,"select M, count(A), sum(F), sum(K) where M is not null and M <> \'\' group by M order by sum(K) desc limit 10 label M \'\', count(A) \'\', sum(F) \'\', sum(K) \'\'",0),)'
   );
   sheet.getRange('AK4').setFormula(
-    '=IFERROR(ARRAYFORMULA(IF(AG4:AG="","",IF(AI4:AI=0,"",AJ4:AJ/AI4))),)'
+    '=IFERROR(ARRAYFORMULA(IF(AG4:AG13="","",IF(AI4:AI13=0,"",AJ4:AJ13/AI4:AI13))),)'
   );
 
   // Battery health trend. Columns AM-AR reserved.
@@ -282,7 +283,7 @@ function writeBoundedRollingAverages_(sheet, sourceCol, destCol, startRow, endRo
   for (var row = startRow; row <= endRow; row++) {
     var windowStart = Math.max(startRow, row - 2);
     formulas.push([
-      '=IF(' + sourceCol + row + '="","",IFERROR(AVERAGE(' + sourceCol + windowStart + ':' + sourceCol + row + '),""))'
+      '=IF(' + sourceCol + row + '="",IFERROR(1/0),IFERROR(AVERAGE(' + sourceCol + windowStart + ':' + sourceCol + row + '),IFERROR(1/0)))'
     ]);
   }
   sheet.getRange(startRow, columnIndex_(destCol), formulas.length, 1).setFormulas(formulas);

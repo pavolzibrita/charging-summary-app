@@ -8,6 +8,16 @@ var DASHBOARD_PAGE_BG = '#f8fafc';
 var DASHBOARD_CARD_BG = '#ffffff';
 var DASHBOARD_ACCENT = '#0369a1';
 var DASHBOARD_MUTED = '#64748b';
+var DASHBOARD_MONTHLY_ROWS = 12;
+var DASHBOARD_TOP_STATION_ROWS = 10;
+var DASHBOARD_KPI_LAST_ROW = 15;
+var DASHBOARD_CHART_START_ROW = 17;
+var DASHBOARD_CHART_ROW_SPAN = 14;
+var DASHBOARD_CHART_BLOCK_COUNT = 4;
+var DASHBOARD_WEEKLY_MAX_ROWS = 80;
+var DASHBOARD_SESSION_MAX_ROWS = 80;
+var DASHBOARD_ODOMETER_MAX_ROWS = 120;
+var DASHBOARD_BATTERY_MAX_ROWS = 120;
 
 function renderDashboard(ss) {
   ss = ss || getSpreadsheet();
@@ -25,8 +35,9 @@ function renderDashboard(ss) {
   sheet.setFrozenColumns(0);
   sheet.clear();
   sheet.setHiddenGridlines(true);
-  sheet.getRange('A1:P160').setBackground(DASHBOARD_PAGE_BG);
-  sheet.setRowHeights(1, 160, 24);
+  var pageRows = dashboardPageRowCount_();
+  sheet.getRange(1, 1, pageRows, 16).setBackground(DASHBOARD_PAGE_BG);
+  sheet.setRowHeights(1, pageRows, 24);
 
   for (var col = 1; col <= 16; col++) {
     sheet.setColumnWidth(col, 92);
@@ -73,12 +84,12 @@ function renderDashboard(ss) {
 
   sheet.getRange('A5:H15').setFontFamily('Arial');
 
+  SpreadsheetApp.flush();
+  insertUsageCharts_(sheet);
   paintMonthComparison_(sheet);
   paintSessionAverages_(sheet);
   paintMonthlySummary_(sheet);
   paintTopStations_(sheet);
-
-  insertUsageCharts_(sheet);
   sheet.setTabColor('#0f172a');
 }
 
@@ -108,31 +119,55 @@ function paintSectionTitle_(sheet, a1, title) {
   sheet.getRange(a1).setValue(title).setFontWeight('bold').setFontSize(12).setFontColor('#0f172a').setBackground(DASHBOARD_PAGE_BG);
 }
 
+function dashboardChartEndRow_() {
+  return DASHBOARD_CHART_START_ROW + (DASHBOARD_CHART_ROW_SPAN * DASHBOARD_CHART_BLOCK_COUNT) - 1;
+}
+
+function dashboardMomTitleRow_() {
+  return dashboardChartEndRow_() + 2;
+}
+
+function dashboardMonthlyTitleRow_() {
+  return dashboardMomTitleRow_() + 9;
+}
+
+function dashboardPageRowCount_() {
+  return dashboardMonthlyTitleRow_() + 1 + DASHBOARD_MONTHLY_ROWS + 8;
+}
+
 function paintMonthComparison_(sheet) {
-  paintSectionTitle_(sheet, 'A17', 'This Month vs. Last Month');
-  sheet.getRange('A18:D18').setValues([['Metric', 'This Month', 'Last Month', 'Change']]);
-  sheet.getRange('A18:D18').setFontWeight('bold').setBackground('#e2e8f0');
+  var titleRow = dashboardMomTitleRow_();
+  var headerRow = titleRow + 1;
+  var firstDataRow = titleRow + 2;
+  paintSectionTitle_(sheet, 'A' + titleRow, 'This Month vs. Last Month');
+  sheet.getRange(headerRow, 1, 1, 4).setValues([['Metric', 'This Month', 'Last Month', 'Change']]);
+  sheet.getRange(headerRow, 1, 1, 4).setFontWeight('bold').setBackground('#e2e8f0');
   var rows = [
-    ['Spend', '=Metrics!B23', '=Metrics!B24', '=IF(OR(B19="",C19=""),"",B19-C19)'],
-    ['Energy (kWh)', '=Metrics!B25', '=Metrics!B26', '=IF(OR(B20="",C20=""),"",B20-C20)'],
-    ['Sessions', '=Metrics!B27', '=Metrics!B28', '=IF(OR(B21="",C21=""),"",B21-C21)'],
-    ['Distance (km)', '=Metrics!B29', '=Metrics!B30', '=IF(OR(B22="",C22=""),"",B22-C22)'],
-    ['Avg $/km', '=Metrics!B31', '=Metrics!B32', '=IF(OR(B23="",C23=""),"",B23-C23)']
+    ['Spend', '=Metrics!B23', '=Metrics!B24', '$#,##0.00'],
+    ['Energy (kWh)', '=Metrics!B25', '=Metrics!B26', '0.00'],
+    ['Sessions', '=Metrics!B27', '=Metrics!B28', '0'],
+    ['Distance (km)', '=Metrics!B29', '=Metrics!B30', '0.0'],
+    ['Avg $/km', '=Metrics!B31', '=Metrics!B32', '$#,##0.000']
   ];
-  sheet.getRange(19, 1, rows.length, 1).setValues(rows.map(function (row) { return [row[0]]; }));
-  sheet.getRange(19, 2, rows.length, 3).setFormulas(rows.map(function (row) { return [row[1], row[2], row[3]]; }));
-  sheet.getRange('B19:D19').setNumberFormat('$#,##0.00');
-  sheet.getRange('B20:D20').setNumberFormat('0.00');
-  sheet.getRange('B21:D21').setNumberFormat('0');
-  sheet.getRange('B22:D22').setNumberFormat('0.0');
-  sheet.getRange('B23:D23').setNumberFormat('$#,##0.000');
-  sheet.getRange('A18:D23').setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(firstDataRow, 1, rows.length, 1).setValues(rows.map(function (row) { return [row[0]]; }));
+  sheet.getRange(firstDataRow, 2, rows.length, 3).setFormulas(rows.map(function (row, index) {
+    var dataRow = firstDataRow + index;
+    return [row[1], row[2], '=IF(OR(B' + dataRow + '="",C' + dataRow + '=""),"",B' + dataRow + '-C' + dataRow + ')'];
+  }));
+  for (var i = 0; i < rows.length; i++) {
+    sheet.getRange(firstDataRow + i, 2, 1, 3).setNumberFormat(rows[i][3]);
+  }
+  sheet.getRange(headerRow, 1, rows.length + 1, 4).setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(headerRow, 1, 1, 4).setBackground('#e2e8f0');
 }
 
 function paintSessionAverages_(sheet) {
-  paintSectionTitle_(sheet, 'F17', 'Session Averages & Fees');
-  sheet.getRange('F18:G18').setValues([['Metric', 'Value']]);
-  sheet.getRange('F18:G18').setFontWeight('bold').setBackground('#e2e8f0');
+  var titleRow = dashboardMomTitleRow_();
+  var headerRow = titleRow + 1;
+  var firstDataRow = titleRow + 2;
+  paintSectionTitle_(sheet, 'F' + titleRow, 'Session Averages & Fees');
+  sheet.getRange(headerRow, 6, 1, 2).setValues([['Metric', 'Value']]);
+  sheet.getRange(headerRow, 6, 1, 2).setFontWeight('bold').setBackground('#e2e8f0');
   var rows = [
     ['Avg cost / session', '=Metrics!B17', '$#,##0.00'],
     ['Avg kWh / session', '=Metrics!B18', '0.00'],
@@ -141,40 +176,54 @@ function paintSessionAverages_(sheet) {
     ['Total hours charging', '=Metrics!B21', '0.0'],
     ['Activation + idle fees', '=Metrics!B22', '$#,##0.00']
   ];
-  sheet.getRange(19, 6, rows.length, 1).setValues(rows.map(function (row) { return [row[0]]; }));
-  sheet.getRange(19, 7, rows.length, 1).setFormulas(rows.map(function (row) { return [row[1]]; }));
+  sheet.getRange(firstDataRow, 6, rows.length, 1).setValues(rows.map(function (row) { return [row[0]]; }));
+  sheet.getRange(firstDataRow, 7, rows.length, 1).setFormulas(rows.map(function (row) { return [row[1]]; }));
   for (var i = 0; i < rows.length; i++) {
-    sheet.getRange(19 + i, 7).setNumberFormat(rows[i][2]);
+    sheet.getRange(firstDataRow + i, 7).setNumberFormat(rows[i][2]);
   }
-  sheet.getRange('F18:G24').setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(headerRow, 6, rows.length + 1, 2).setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(headerRow, 6, 1, 2).setBackground('#e2e8f0');
 }
 
 function paintMonthlySummary_(sheet) {
-  paintSectionTitle_(sheet, 'A26', 'Monthly Summary');
-  sheet.getRange('A27:H27').setValues([[
+  var titleRow = dashboardMonthlyTitleRow_();
+  var headerRow = titleRow + 1;
+  var firstDataRow = titleRow + 2;
+  var lastDataRow = firstDataRow + DASHBOARD_MONTHLY_ROWS - 1;
+  paintSectionTitle_(sheet, 'A' + titleRow, 'Monthly Summary');
+  sheet.getRange(headerRow, 1, 1, 8).setValues([[
     'Month', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh', 'Distance (km)', 'Avg $/km', 'Efficiency (kWh/100 km)'
   ]]);
-  sheet.getRange('A27:H27').setFontWeight('bold').setBackground('#e2e8f0');
-  sheet.getRange('A28').setFormula('=IFERROR(Metrics!X4:AE87,"")');
-  sheet.getRange('A28:A87').setNumberFormat('yyyy-mm-dd');
-  sheet.getRange('B28:B87').setNumberFormat('0');
-  sheet.getRange('C28:C87').setNumberFormat('0.00');
-  sheet.getRange('D28:D87').setNumberFormat('$#,##0.00');
-  sheet.getRange('E28:E87').setNumberFormat('$#,##0.000');
-  sheet.getRange('F28:F87').setNumberFormat('0.0');
-  sheet.getRange('G28:G87').setNumberFormat('$#,##0.000');
-  sheet.getRange('H28:H87').setNumberFormat('0.00');
+  sheet.getRange(headerRow, 1, 1, 8).setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange(firstDataRow, 1).setFormula(
+    '=IFERROR(ARRAY_CONSTRAIN(SORT(FILTER(Metrics!X4:AE,Metrics!X4:X<>""),1,FALSE),12,8),"")'
+  );
+  sheet.getRange(firstDataRow, 1, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('yyyy-mm-dd');
+  sheet.getRange(firstDataRow, 2, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('0');
+  sheet.getRange(firstDataRow, 3, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('0.00');
+  sheet.getRange(firstDataRow, 4, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('$#,##0.00');
+  sheet.getRange(firstDataRow, 5, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('$#,##0.000');
+  sheet.getRange(firstDataRow, 6, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('0.0');
+  sheet.getRange(firstDataRow, 7, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('$#,##0.000');
+  sheet.getRange(firstDataRow, 8, DASHBOARD_MONTHLY_ROWS, 1).setNumberFormat('0.00');
+  sheet.getRange(headerRow, 1, lastDataRow - headerRow + 1, 8).setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(headerRow, 1, 1, 8).setBackground('#e2e8f0');
 }
 
 function paintTopStations_(sheet) {
-  paintSectionTitle_(sheet, 'J26', 'Top Stations by Energy & Cost');
-  sheet.getRange('J27:N27').setValues([['Station Name', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh']]);
-  sheet.getRange('J27:N27').setFontWeight('bold').setBackground('#e2e8f0');
-  sheet.getRange('J28').setFormula('=IFERROR(Metrics!AG4:AK13,"")');
-  sheet.getRange('K28:K37').setNumberFormat('0');
-  sheet.getRange('L28:L37').setNumberFormat('0.00');
-  sheet.getRange('M28:M37').setNumberFormat('$#,##0.00');
-  sheet.getRange('N28:N37').setNumberFormat('$#,##0.000');
+  var titleRow = dashboardMonthlyTitleRow_();
+  var headerRow = titleRow + 1;
+  var firstDataRow = titleRow + 2;
+  paintSectionTitle_(sheet, 'J' + titleRow, 'Top Stations by Energy & Cost');
+  sheet.getRange(headerRow, 10, 1, 5).setValues([['Station Name', 'Sessions', 'Energy (kWh)', 'Total Spend', 'Avg $/kWh']]);
+  sheet.getRange(headerRow, 10, 1, 5).setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange(firstDataRow, 10).setFormula('=IFERROR(Metrics!AG4:AK13,"")');
+  sheet.getRange(firstDataRow, 11, DASHBOARD_TOP_STATION_ROWS, 1).setNumberFormat('0');
+  sheet.getRange(firstDataRow, 12, DASHBOARD_TOP_STATION_ROWS, 1).setNumberFormat('0.00');
+  sheet.getRange(firstDataRow, 13, DASHBOARD_TOP_STATION_ROWS, 1).setNumberFormat('$#,##0.00');
+  sheet.getRange(firstDataRow, 14, DASHBOARD_TOP_STATION_ROWS, 1).setNumberFormat('$#,##0.000');
+  sheet.getRange(headerRow, 10, DASHBOARD_TOP_STATION_ROWS + 1, 5).setBackground(DASHBOARD_CARD_BG);
+  sheet.getRange(headerRow, 10, 1, 5).setBackground('#e2e8f0');
 }
 
 function removeDashboardCharts_(sheet) {
@@ -184,58 +233,101 @@ function removeDashboardCharts_(sheet) {
   }
 }
 
+function isChartDataValue_(value) {
+  if (value === '' || value === null || value === undefined) return false;
+  if (typeof value === 'string') {
+    var text = value.replace(/^\s+|\s+$/g, '');
+    if (!text) return false;
+    if (text.charAt(0) === '#') return false;
+  }
+  return true;
+}
+
+function lastChartDataRow_(values, startRow) {
+  startRow = startRow || 4;
+  var last = startRow;
+  if (!values || !values.length) return last;
+  for (var i = 0; i < values.length; i++) {
+    var cell = values[i];
+    var value = cell && cell.length ? cell[0] : cell;
+    if (isChartDataValue_(value)) last = startRow + i;
+  }
+  return last;
+}
+
+function metricsLastChartRow_(metrics, domainCol, maxRows) {
+  var values = metrics.getRange(4, domainCol, maxRows, 1).getValues();
+  return lastChartDataRow_(values, 4);
+}
+
+function chartRangeA1_(startCol, endCol, lastRow) {
+  return startCol + '3:' + endCol + lastRow;
+}
+
 function insertUsageCharts_(dashboard) {
   var metrics = dashboard.getParent().getSheetByName(SHEET_METRICS);
   if (!metrics) return;
+
+  SpreadsheetApp.flush();
+
+  var weeklyLast = metricsLastChartRow_(metrics, 4, DASHBOARD_WEEKLY_MAX_ROWS);
+  var sessionLast = metricsLastChartRow_(metrics, 9, DASHBOARD_SESSION_MAX_ROWS);
+  var odometerLast = metricsLastChartRow_(metrics, 16, DASHBOARD_ODOMETER_MAX_ROWS);
+  var batteryLast = metricsLastChartRow_(metrics, 39, DASHBOARD_BATTERY_MAX_ROWS);
+  var chartStartRow = DASHBOARD_CHART_START_ROW;
 
   var specs = [
     {
       title: 'Weekly Energy Usage (kWh)',
       type: Charts.ChartType.COLUMN,
-      ranges: ['D3:E80'],
-      row: 90,
+      ranges: [chartRangeA1_('D', 'E', weeklyLast)],
+      row: chartStartRow,
       col: 1
     },
     {
       title: 'Cost per kWh Over Time ($/kWh)',
       type: Charts.ChartType.LINE,
-      ranges: ['I3:I80', 'L3:L80'],
-      row: 90,
+      ranges: [chartRangeA1_('I', 'I', sessionLast), chartRangeA1_('L', 'L', sessionLast)],
+      row: chartStartRow,
       col: 8
     },
     {
       title: 'Cost per km Over Time ($/km)',
       type: Charts.ChartType.LINE,
-      ranges: ['P3:P120', 'T3:T120'],
-      row: 106,
+      ranges: [chartRangeA1_('P', 'P', odometerLast), chartRangeA1_('T', 'T', odometerLast)],
+      row: chartStartRow + DASHBOARD_CHART_ROW_SPAN,
       col: 1
     },
     {
       title: 'Estimated Range Over Time (km)',
       type: Charts.ChartType.LINE,
-      ranges: ['P3:P120', 'U3:V120'],
-      row: 106,
+      ranges: [chartRangeA1_('P', 'P', odometerLast), chartRangeA1_('U', 'V', odometerLast)],
+      row: chartStartRow + DASHBOARD_CHART_ROW_SPAN,
       col: 8
     },
     {
       title: 'Cumulative Spend ($) & Energy (kWh)',
       type: Charts.ChartType.LINE,
-      ranges: ['I3:I80', 'M3:N80'],
-      row: 122,
+      ranges: [chartRangeA1_('I', 'I', sessionLast), chartRangeA1_('M', 'N', sessionLast)],
+      row: chartStartRow + (DASHBOARD_CHART_ROW_SPAN * 2),
       col: 1
     },
     {
       title: 'Odometer Progression (km)',
       type: Charts.ChartType.LINE,
-      ranges: ['P3:Q120'],
-      row: 122,
+      ranges: [chartRangeA1_('P', 'Q', odometerLast)],
+      row: chartStartRow + (DASHBOARD_CHART_ROW_SPAN * 2),
       col: 8
     },
     {
       title: 'Battery Health Trend',
       type: Charts.ChartType.LINE,
-      ranges: ['AM3:AM120', 'AP3:AP120', 'AR3:AR120'],
-      row: 138,
+      ranges: [
+        chartRangeA1_('AM', 'AM', batteryLast),
+        chartRangeA1_('AP', 'AP', batteryLast),
+        chartRangeA1_('AR', 'AR', batteryLast)
+      ],
+      row: chartStartRow + (DASHBOARD_CHART_ROW_SPAN * 3),
       col: 1
     }
   ];
@@ -250,11 +342,33 @@ function insertUsageCharts_(dashboard) {
       .setOption('height', 280)
       .setOption('backgroundColor', '#ffffff')
       .setOption('chartArea', { left: 60, top: 40, width: '80%', height: '70%' })
+      .setOption('useFirstColumnAsDomain', true)
+      .setOption('treatLabelsAsText', false)
+      .setMergeStrategy(Charts.ChartMergeStrategy.MERGE_COLUMNS)
       .setNumHeaders(1);
+
+    if (spec.type === Charts.ChartType.LINE) {
+      builder.setOption('pointSize', 5);
+    }
 
     spec.ranges.forEach(function (a1) {
       builder.addRange(metrics.getRange(a1));
     });
     dashboard.insertChart(builder.build());
   });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    DASHBOARD_CHART_START_ROW: DASHBOARD_CHART_START_ROW,
+    DASHBOARD_CHART_ROW_SPAN: DASHBOARD_CHART_ROW_SPAN,
+    DASHBOARD_KPI_LAST_ROW: DASHBOARD_KPI_LAST_ROW,
+    dashboardChartEndRow_: dashboardChartEndRow_,
+    dashboardMomTitleRow_: dashboardMomTitleRow_,
+    dashboardMonthlyTitleRow_: dashboardMonthlyTitleRow_,
+    dashboardPageRowCount_: dashboardPageRowCount_,
+    isChartDataValue_: isChartDataValue_,
+    lastChartDataRow_: lastChartDataRow_,
+    chartRangeA1_: chartRangeA1_
+  };
 }
