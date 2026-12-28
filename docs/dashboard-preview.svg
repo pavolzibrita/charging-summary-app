@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">Charging Summary App Dashboard Preview (sample data)</title>
+  <desc id="desc">Synthetic Dashboard layout with KPI cards, weekly energy, range recovery, and monthly spend charts.</desc>
+  <rect width="1200" height="720" fill="#f8fafc"/>
+  <rect x="0" y="0" width="1200" height="36" fill="#ecfeff"/>
+  <text x="24" y="23" fill="#155e75" font-family="Arial, Helvetica, sans-serif" font-size="13">Interactive static preview with synthetic sample data</text>
+  <rect x="0" y="36" width="1200" height="34" fill="#f1f5f9"/>
+  <rect x="20" y="46" width="92" height="24" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+  <text x="34" y="63" fill="#0f172a" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700">Dashboard</text>
+  <rect x="118" y="48" width="78" height="22" rx="4" fill="#e2e8f0"/>
+  <text x="132" y="63" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="12">Sessions</text>
+  <rect x="202" y="48" width="82" height="22" rx="4" fill="#e2e8f0"/>
+  <text x="214" y="63" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="12">Odometer</text>
+  <rect x="290" y="48" width="70" height="22" rx="4" fill="#e2e8f0"/>
+  <text x="304" y="63" fill="#475569" font-family="Arial, Helvetica, sans-serif" font-size="12">Metrics</text>
+  <rect x="0" y="70" width="1200" height="88" fill="#0f172a"/>
+  <text x="28" y="112" fill="#f8fafc" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">Charging Summary</text>
+  <text x="28" y="138" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="14">Example dataset — 2026 EV, 80% daily target, 6 months of synthetic charging data</text>
+
+  <!-- KPI cards -->
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="24" y="176" width="276" height="78" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="38" y="200" fill="#64748b" font-size="12" font-weight="700">Total Spent</text>
+    <text x="38" y="232" fill="#0f172a" font-size="22" font-weight="700">$912.40</text>
+
+    <rect x="312" y="176" width="276" height="78" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="326" y="200" fill="#64748b" font-size="12" font-weight="700">Total Energy (kWh)</text>
+    <text x="326" y="232" fill="#0f172a" font-size="22" font-weight="700">2,124.5</text>
+
+    <rect x="600" y="176" width="276" height="78" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="614" y="200" fill="#64748b" font-size="12" font-weight="700">Distance Driven (km)</text>
+    <text x="614" y="232" fill="#0f172a" font-size="22" font-weight="700">10,575.0</text>
+
+    <rect x="888" y="176" width="288" height="78" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="902" y="200" fill="#64748b" font-size="12" font-weight="700">Avg Cost / km</text>
+    <text x="902" y="232" fill="#0f172a" font-size="22" font-weight="700">$0.086</text>
+
+    <rect x="24" y="266" width="276" height="86" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="38" y="288" fill="#64748b" font-size="12" font-weight="700">Tesla Rated Range @ 80%</text>
+    <text x="38" y="318" fill="#0f172a" font-size="22" font-weight="700">424 km</text>
+    <text x="38" y="338" fill="#64748b" font-size="12">@ 100%: 530 km</text>
+
+    <rect x="312" y="266" width="276" height="86" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="326" y="288" fill="#64748b" font-size="12" font-weight="700">Real-World Range @ 80%</text>
+    <text x="326" y="318" fill="#0f172a" font-size="22" font-weight="700">334 km</text>
+    <text x="326" y="338" fill="#64748b" font-size="12">@ 100%: 418 km · 17.80 kWh/100 km</text>
+
+    <rect x="600" y="266" width="276" height="86" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="614" y="288" fill="#64748b" font-size="12" font-weight="700">Billed Efficiency</text>
+    <text x="614" y="318" fill="#0f172a" font-size="22" font-weight="700">20.09</text>
+    <text x="614" y="338" fill="#64748b" font-size="12">kWh/100 km</text>
+
+    <rect x="888" y="266" width="288" height="86" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="902" y="288" fill="#64748b" font-size="12" font-weight="700">Usable Pack (kWh)</text>
+    <text x="902" y="318" fill="#0f172a" font-size="22" font-weight="700">74.40</text>
+    <text x="902" y="338" fill="#64748b" font-size="12">Battery degradation 0.8%</text>
+  </g>
+
+  <!-- Charts -->
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="24" y="368" width="372" height="328" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="40" y="394" fill="#0f172a" font-size="14" font-weight="700">Weekly Energy Usage (kWh)</text>
+    <line x1="56" y1="640" x2="372" y2="640" stroke="#e2e8f0"/>
+    <line x1="56" y1="580" x2="372" y2="580" stroke="#e2e8f0"/>
+    <line x1="56" y1="520" x2="372" y2="520" stroke="#e2e8f0"/>
+    <line x1="56" y1="460" x2="372" y2="460" stroke="#e2e8f0"/>
+    <rect x="68" y="478" width="16" height="162" fill="#0369a1" rx="2"/>
+    <rect x="92" y="468" width="16" height="172" fill="#0369a1" rx="2"/>
+    <rect x="116" y="490" width="16" height="150" fill="#0369a1" rx="2"/>
+    <rect x="140" y="452" width="16" height="188" fill="#0369a1" rx="2"/>
+    <rect x="164" y="500" width="16" height="140" fill="#0369a1" rx="2"/>
+    <rect x="188" y="512" width="16" height="128" fill="#0369a1" rx="2"/>
+    <rect x="212" y="508" width="16" height="132" fill="#0369a1" rx="2"/>
+    <rect x="236" y="524" width="16" height="116" fill="#0369a1" rx="2"/>
+    <rect x="260" y="530" width="16" height="110" fill="#0369a1" rx="2"/>
+    <rect x="284" y="522" width="16" height="118" fill="#0369a1" rx="2"/>
+    <rect x="308" y="536" width="16" height="104" fill="#0369a1" rx="2"/>
+    <rect x="332" y="528" width="16" height="112" fill="#0369a1" rx="2"/>
+    <text x="40" y="676" fill="#64748b" font-size="11">Winter peaks ease into spring</text>
+
+    <rect x="412" y="368" width="372" height="328" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="428" y="394" fill="#0f172a" font-size="14" font-weight="700">Estimated Range Over Time (km)</text>
+    <line x1="444" y1="640" x2="760" y2="640" stroke="#e2e8f0"/>
+    <line x1="444" y1="580" x2="760" y2="580" stroke="#e2e8f0"/>
+    <line x1="444" y1="520" x2="760" y2="520" stroke="#e2e8f0"/>
+    <line x1="444" y1="460" x2="760" y2="460" stroke="#e2e8f0"/>
+    <polyline fill="none" stroke="#0369a1" stroke-width="3" points="456,590 516,572 576,552 636,528 696,504 748,486"/>
+    <polyline fill="none" stroke="#0f766e" stroke-width="3" points="456,500 516,492 576,484 636,478 696,474 748,474"/>
+    <polyline fill="none" stroke="#c2410c" stroke-width="3" points="456,448 516,440 576,432 636,426 696,422 748,422"/>
+    <circle cx="748" cy="486" r="4" fill="#0369a1"/>
+    <circle cx="748" cy="474" r="4" fill="#0f766e"/>
+    <circle cx="748" cy="422" r="4" fill="#c2410c"/>
+    <rect x="444" y="662" width="10" height="10" fill="#0369a1"/>
+    <text x="458" y="671" fill="#334155" font-size="11">Real-World @ 80%</text>
+    <rect x="568" y="662" width="10" height="10" fill="#0f766e"/>
+    <text x="582" y="671" fill="#334155" font-size="11">Rated @ 80%</text>
+    <rect x="668" y="662" width="10" height="10" fill="#c2410c"/>
+    <text x="682" y="671" fill="#334155" font-size="11">Rated @ 100%</text>
+
+    <rect x="800" y="368" width="376" height="328" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="816" y="394" fill="#0f172a" font-size="14" font-weight="700">Monthly Spend ($) &amp; Energy (kWh)</text>
+    <line x1="832" y1="640" x2="1148" y2="640" stroke="#e2e8f0"/>
+    <line x1="832" y1="580" x2="1148" y2="580" stroke="#e2e8f0"/>
+    <line x1="832" y1="520" x2="1148" y2="520" stroke="#e2e8f0"/>
+    <line x1="832" y1="460" x2="1148" y2="460" stroke="#e2e8f0"/>
+    <rect x="848" y="468" width="18" height="172" fill="#0369a1" rx="2"/>
+    <rect x="868" y="500" width="18" height="140" fill="#c2410c" rx="2"/>
+    <rect x="900" y="490" width="18" height="150" fill="#0369a1" rx="2"/>
+    <rect x="920" y="516" width="18" height="124" fill="#c2410c" rx="2"/>
+    <rect x="952" y="498" width="18" height="142" fill="#0369a1" rx="2"/>
+    <rect x="972" y="524" width="18" height="116" fill="#c2410c" rx="2"/>
+    <rect x="1004" y="512" width="18" height="128" fill="#0369a1" rx="2"/>
+    <rect x="1024" y="536" width="18" height="104" fill="#c2410c" rx="2"/>
+    <rect x="1056" y="504" width="18" height="136" fill="#0369a1" rx="2"/>
+    <rect x="1076" y="532" width="18" height="108" fill="#c2410c" rx="2"/>
+    <rect x="1108" y="518" width="18" height="122" fill="#0369a1" rx="2"/>
+    <rect x="1128" y="544" width="18" height="96" fill="#c2410c" rx="2"/>
+    <text x="848" y="658" fill="#64748b" font-size="11">Jan</text>
+    <text x="900" y="658" fill="#64748b" font-size="11">Feb</text>
+    <text x="952" y="658" fill="#64748b" font-size="11">Mar</text>
+    <text x="1004" y="658" fill="#64748b" font-size="11">Apr</text>
+    <text x="1056" y="658" fill="#64748b" font-size="11">May</text>
+    <text x="1108" y="658" fill="#64748b" font-size="11">Jun</text>
+    <rect x="832" y="674" width="10" height="10" fill="#0369a1"/>
+    <text x="846" y="683" fill="#334155" font-size="11">Energy (kWh)</text>
+    <rect x="940" y="674" width="10" height="10" fill="#c2410c"/>
+    <text x="954" y="683" fill="#334155" font-size="11">Spend ($)</text>
+  </g>
+</svg>

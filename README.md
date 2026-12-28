@@ -6,6 +6,27 @@ The idea is simple: keep the family's charging history in a Sheet you already kn
 
 This repository is public. It contains **no** personal data, tokens, VINs, or spreadsheet IDs. Each household deploys its own copy and stores secrets in Apps Script Script Properties.
 
+## Dashboard Preview & Sheet Template
+
+![Charging Summary App Dashboard Preview (sample data)](docs/dashboard-preview.svg)
+
+The image above is a static snapshot of the live `Dashboard` tab, filled with **synthetic sample data only**. Open [`examples/dashboard-preview.html`](examples/dashboard-preview.html) in any browser to see a full-fidelity mockup of the same layout: KPI cards, all seven charts, month-over-month comparison, session averages, the monthly summary, and top stations. The HTML file is self-contained and works offline. If GitHub Pages is enabled for this repository, the same file can be served as a static page.
+
+`setupSheet()` builds the entire Sheet template from a blank Google Sheet. You do not copy tabs, headers, formulas, or charts by hand. After setup, the workbook has four tabs:
+
+| Tab | Role |
+| --- | --- |
+| `Dashboard` | First tab. Web-style summary with KPI cards, charts, and tables. |
+| `Sessions` | One row per charging session: energy, cost, station name, and provider. |
+| `Odometer` | Timestamped odometer, battery %, charge limit, rated range, and usable pack snapshots. |
+| `Metrics` | Formula tables that feed the Dashboard cards, charts, and station totals. |
+
+The Dashboard sections are:
+
+- **KPI cards:** Total Spent, Total Energy, Distance Driven, Avg Cost / km, Avg Cost / kWh, Tesla Rated Range @ 80% (with @ 100% in the subtitle), Real-World Range @ 80% (with @ 100% and real-world kWh/100 km), Sessions & Locations, Billed Efficiency, Projected Month-end Spend, Battery Degradation, and Usable Pack.
+- **Charts:** Weekly Energy Usage, Cost per kWh Over Time, Cost per km Over Time, Estimated Range Over Time (real-world @ 80%, rated @ 80%, rated @ 100%), Monthly Spend & Energy, Monthly Distance Driven, and Battery Health Trend.
+- **Tables:** This Month vs. Last Month, Session Averages & Fees, Monthly Summary (last 12 months), and Top 10 Stations by Energy & Cost (including Avg $/kWh).
+
 ## What it does
 
 - Syncs ChargeHub charging-session receipts from Gmail.
@@ -49,6 +70,8 @@ src/logs.js              Logs tab helpers, wake decisions, and retention
 src/dashboard.js         Dashboard styling, KPI cards, charts
 src/main.js              Menu, triggers, and sync entry points
 tests/                   Node unit tests and synthetic fixtures
+examples/dashboard-preview.html  Static Dashboard mockup with synthetic sample data
+docs/dashboard-preview.svg       README snapshot of the sample Dashboard
 docs/tesla-fleet-api.md  Tesla Fleet API onboarding
 docs/compare.md          Comparison with other open-source EV trackers
 ```
