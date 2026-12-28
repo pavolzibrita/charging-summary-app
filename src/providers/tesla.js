@@ -84,17 +84,44 @@ function parseTeslaHistoryItem(item) {
   };
 }
 
+/**
+ * Tesla charging-history fees report the pre-tax amount in netDue and the
+ * tax-inclusive total in totalDue / totalBase. Older payloads omitted netDue
+ * and stored the pre-tax amount in totalBase instead.
+ * @param {Object} fee
+ * @return {{preTax: number, tax: number, totalDue: number}}
+ */
+function teslaFeeAmounts_(fee) {
+  fee = fee || {};
+  var totalDue = toNumber(fee.totalDue);
+  var totalBase = toNumber(fee.totalBase);
+  var netDue = toNumber(fee.netDue);
+  if (totalDue === null) {
+    totalDue = netDue !== null ? netDue : (totalBase !== null ? totalBase : 0);
+  }
+  var preTax;
+  if (netDue !== null) {
+    preTax = netDue;
+  } else if (totalBase !== null) {
+    preTax = totalBase;
+  } else {
+    preTax = totalDue;
+  }
+  return {
+    preTax: roundTo(preTax, 2) || 0,
+    tax: roundTo(Math.max(0, totalDue - preTax), 2) || 0,
+    totalDue: roundTo(totalDue, 2) || 0
+  };
+}
+
 function summarizeFees_(fees, feeType) {
   var summary = { energyKwh: 0, preTax: 0, tax: 0, totalDue: 0, currency: '' };
   (fees || []).forEach(function (fee) {
     if (!fee || String(fee.feeType || '').toUpperCase() !== feeType) return;
-    var totalDue = toNumber(fee.totalDue);
-    var totalBase = toNumber(fee.totalBase);
-    if (totalDue === null) totalDue = toNumber(fee.netDue) || 0;
-    if (totalBase === null) totalBase = totalDue;
-    summary.totalDue += totalDue;
-    summary.preTax += totalBase;
-    summary.tax += Math.max(0, totalDue - totalBase);
+    var amounts = teslaFeeAmounts_(fee);
+    summary.totalDue += amounts.totalDue;
+    summary.preTax += amounts.preTax;
+    summary.tax += amounts.tax;
     if (feeType === 'CHARGING') {
       var usage = toNumber(fee.usageBase) || 0;
       var tier = (toNumber(fee.usageTier1) || 0) + (toNumber(fee.usageTier2) || 0) +
@@ -118,14 +145,13 @@ function summarizeOtherFees_(fees) {
   (fees || []).forEach(function (fee) {
     var type = String((fee && fee.feeType) || '').toUpperCase();
     if (!fee || type === 'CHARGING' || type === 'PARKING') return;
-    var totalDue = toNumber(fee.totalDue);
-    var totalBase = toNumber(fee.totalBase);
-    if (totalDue === null) totalDue = 0;
-    if (totalBase === null) totalBase = totalDue;
-    summary.totalDue += totalDue;
-    summary.tax += Math.max(0, totalDue - totalBase);
+    var amounts = teslaFeeAmounts_(fee);
+    summary.totalDue += amounts.totalDue;
+    summary.tax += amounts.tax;
     if (fee.currencyCode) summary.currency = fee.currencyCode;
   });
+  summary.tax = roundTo(summary.tax, 2) || 0;
+  summary.totalDue = roundTo(summary.totalDue, 2) || 0;
   return summary;
 }
 
@@ -508,6 +534,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     parseTeslaChargingHistory: parseTeslaChargingHistory,
     parseTeslaHistoryItem: parseTeslaHistoryItem,
+    teslaFeeAmounts_: teslaFeeAmounts_,
     parseTeslaVehicleSnapshot: parseTeslaVehicleSnapshot,
     mergeTeslaSessionsById: mergeTeslaSessionsById,
     teslaRegionBases: teslaRegionBases,

@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "sessionId": 9002001,
+      "vin": "00000000-0000-0000-0000-000000000000",
+      "siteLocationName": "Sample City Supercharger",
+      "chargeStartDateTime": "2026-12-31T23:30:00-05:00",
+      "chargeStopDateTime": "2027-01-01T00:05:00-05:00",
+      "fees": [
+        {
+          "feeType": "CHARGING",
+          "currencyCode": "CAD",
+          "usageBase": 42.0,
+          "netDue": 20.38,
+          "totalBase": 23.03,
+          "totalDue": 23.03,
+          "uom": "kwh"
+        }
+      ],
+      "invoices": []
+    }
+  ],
+  "hasMoreData": false,
+  "totalResults": 1
+}

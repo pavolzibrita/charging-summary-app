@@ -67,6 +67,7 @@ src/config.js            Script Property configuration
 src/providers/           ChargeHub, Tesla, and the provider registry
 src/sheet.js             Tab setup, append-only writers, Metrics formulas
 src/logs.js              Logs tab helpers, wake decisions, and retention
+src/migrate.js           Idempotent date and Tesla tax migration
 src/dashboard.js         Dashboard styling, KPI cards, charts
 src/main.js              Menu, triggers, and sync entry points
 tests/                   Node unit tests and synthetic fixtures
@@ -127,7 +128,7 @@ In the Apps Script editor open **Project Settings → Script Properties**.
 | Key | Required | Default / notes |
 | --- | --- | --- |
 | `SPREADSHEET_ID` | Only if the script is standalone | Leave empty for a container-bound script |
-| `TIMEZONE` | No | `America/Toronto`, or the spreadsheet timezone |
+| `TIMEZONE` | No | IANA timezone for Session and Odometer `Date` columns. When unset, uses the spreadsheet timezone, then the script timezone, then `America/Toronto`. Evening sessions stay on the local calendar day. |
 | `CURRENCY` | No | `CAD` |
 | `CHARGEHUB_ENABLED` | No | `true` |
 | `CHARGEHUB_GMAIL_QUERY` | No | `from:passport@chargehub.com subject:"Charging Session Receipt"` |
@@ -156,10 +157,14 @@ Tesla onboarding is documented in [docs/tesla-fleet-api.md](docs/tesla-fleet-api
 
 The first run can take a minute if Gmail has a long receipt history.
 
+### Upgrading
+
+If this spreadsheet already has synced rows, run **Charging Summary → Fix dates and Tesla tax** once after deploying this version (`migrateDataFixes()` in the Apps Script editor does the same). The migration recomputes `Date` from each stored timestamp in the configured timezone, re-fetches Tesla charging history to split pre-tax `Charging Cost` from `Tax`, leaves the manual baseline odometer row unchanged, and writes INFO/WARN lines to the `Logs` tab. It does not append or delete rows, and it is safe to run more than once.
+
 ## How to use and share
 
 1. Open the Sheet. The first tab is **Dashboard**.
-2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts.
+2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts. After upgrading an existing sheet, run **Fix dates and Tesla tax** once.
 3. Share the Sheet with family members who should see costs and range. Give edit access only to people who should run the menu.
 4. Add a baseline odometer so distance and cost-per-km are meaningful:
    - Open the **Odometer** tab.
@@ -200,7 +205,7 @@ The parser accepts plain-text receipts and falls back to HTML. Free `$0` session
 
 - Token refresh writes any rotated `refresh_token` back to Script Properties immediately.
 - `TESLA_REGION=auto` queries both NA and EU Fleet API hosts and merges sessions by `sessionId`. An account's home region can differ from the country where the car is driven.
-- History parsing extracts pre-tax charging cost, tax, total cost, kWh, duration, site name, session id, and invoice number.
+- History parsing extracts pre-tax charging cost from `netDue`, tax as `totalDue - netDue`, total cost, kWh, duration, site name, session id, and invoice number. `Date` uses the configured timezone, so a 11:30 PM local session stays on that calendar day.
 - Odometer miles are converted to kilometres.
 - Hourly `syncOdometer` calls `GET /api/1/vehicles` first. If the car is online, it reads `vehicle_data` and appends a snapshot unless the same kilometre reading was already logged in the last 6 hours and battery % moved by less than 2.
 - If the car is asleep, it is woken only when `TESLA_WAKE_FOR_ODOMETER=true`, or when `TESLA_WAKE_STALE_HOURS` is greater than 0 and the latest odometer row is missing or at least that many hours old. A 6-hour cooldown prevents a failed wake from retrying every hour.
@@ -281,7 +286,7 @@ npm install
 npm test
 ```
 
-Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing, region merge, deduplication, stale-wake decisions, hourly odometer dedupe, Logs retention, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing (including `netDue` tax splits), local-timezone dates, date/tax migration planners, region merge, deduplication, stale-wake decisions, hourly odometer dedupe, Logs retention, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
 
 CI runs the same `npm test` command on every push and pull request.
 

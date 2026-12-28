@@ -55,15 +55,7 @@ function readRawProperties(override) {
  */
 function getConfig(override) {
   var raw = readRawProperties(override);
-  var timezone = raw.TIMEZONE || CONFIG_DEFAULTS.TIMEZONE;
-  if (!raw.TIMEZONE && typeof SpreadsheetApp !== 'undefined') {
-    try {
-      var ss = getSpreadsheet();
-      if (ss) timezone = ss.getSpreadsheetTimeZone() || timezone;
-    } catch (err) {
-      // Spreadsheet may not be bound yet during first-time setup.
-    }
-  }
+  var timezone = resolveConfiguredTimeZone_(raw);
 
   return {
     spreadsheetId: raw.SPREADSHEET_ID || '',
@@ -84,6 +76,47 @@ function getConfig(override) {
     defaultUsablePackKwh: toNumber(raw.DEFAULT_USABLE_PACK_KWH),
     targetChargeLimitPct: toNumber(raw.TARGET_CHARGE_LIMIT_PCT) || 80
   };
+}
+
+/**
+ * TIMEZONE Script Property, else spreadsheet timezone, else script timezone.
+ * Node tests fall back to America/Toronto. Avoids getSpreadsheet() so config
+ * loading cannot recurse through SPREADSHEET_ID lookup.
+ * @param {Object} raw
+ * @return {string}
+ */
+function resolveConfiguredTimeZone_(raw) {
+  raw = raw || {};
+  if (raw.TIMEZONE) return String(raw.TIMEZONE).trim() || CONFIG_DEFAULTS.TIMEZONE;
+
+  if (typeof SpreadsheetApp !== 'undefined') {
+    try {
+      var ss = null;
+      if (typeof SpreadsheetApp.getActiveSpreadsheet === 'function') {
+        ss = SpreadsheetApp.getActiveSpreadsheet();
+      }
+      if (!ss && raw.SPREADSHEET_ID && typeof SpreadsheetApp.openById === 'function') {
+        ss = SpreadsheetApp.openById(raw.SPREADSHEET_ID);
+      }
+      if (ss && typeof ss.getSpreadsheetTimeZone === 'function') {
+        var sheetTz = ss.getSpreadsheetTimeZone();
+        if (sheetTz) return sheetTz;
+      }
+    } catch (err) {
+      // Spreadsheet may not be bound yet during first-time setup.
+    }
+  }
+
+  if (typeof Session !== 'undefined' && typeof Session.getScriptTimeZone === 'function') {
+    try {
+      var scriptTz = Session.getScriptTimeZone();
+      if (scriptTz) return scriptTz;
+    } catch (err) {
+      // Script timezone is unavailable in Node tests.
+    }
+  }
+
+  return CONFIG_DEFAULTS.TIMEZONE;
 }
 
 /**
@@ -178,6 +211,7 @@ if (typeof module !== 'undefined' && module.exports) {
     CONFIG_KEYS: CONFIG_KEYS,
     getConfig: getConfig,
     validateConfig: validateConfig,
-    readRawProperties: readRawProperties
+    readRawProperties: readRawProperties,
+    resolveConfiguredTimeZone_: resolveConfiguredTimeZone_
   };
 }

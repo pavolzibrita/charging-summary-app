@@ -20,7 +20,8 @@
           "feeType": "CHARGING",
           "currencyCode": "CAD",
           "usageBase": 31.5,
-          "totalBase": 14.18,
+          "netDue": 14.18,
+          "totalBase": 16.02,
           "totalDue": 16.02,
           "uom": "kwh"
         },
@@ -28,7 +29,8 @@
           "feeType": "PARKING",
           "currencyCode": "CAD",
           "usageBase": 4,
-          "totalBase": 2.00,
+          "netDue": 2.00,
+          "totalBase": 2.26,
           "totalDue": 2.26,
           "uom": "min"
         }
@@ -52,6 +54,7 @@
           "feeType": "CHARGING",
           "currencyCode": "CAD",
           "usageBase": 18.0,
+          "netDue": 8.10,
           "totalBase": 8.10,
           "totalDue": 8.10,
           "uom": "kwh"

@@ -16,9 +16,12 @@ const logs = loadSrc('logs.js');
 Object.assign(global, logs);
 
 const config = loadSrc('config.js');
+Object.assign(global, config);
+
 const chargehub = loadSrc('providers/chargehub.js');
 const tesla = loadSrc('providers/tesla.js');
 const registry = loadSrc('providers/registry.js');
+const migrate = loadSrc('migrate.js');
 
 module.exports = {
   util,
@@ -27,5 +30,6 @@ module.exports = {
   config,
   chargehub,
   tesla,
-  registry
+  registry,
+  migrate
 };
