@@ -23,7 +23,7 @@ The image above is a static snapshot of the live `Dashboard` tab, filled with **
 
 The Dashboard sections are:
 
-- **KPI cards:** Total Spent, Total Energy, Distance Driven, Avg Cost / km, Avg Cost / kWh, Tesla Rated Range @ 80% (with @ 100% in the subtitle), Real-World Range @ 80% (with @ 100% and real-world kWh/100 km), Sessions & Locations, Billed Efficiency, Projected Month-end Spend, Battery Degradation, and Usable Pack.
+- **KPI cards:** Total Spent, Total Energy, Distance Driven, Avg Cost / km, Avg Cost / kWh, Tesla Rated Range @ 80% (with @ 100% in the subtitle), Real-World Range @ 80% (with @ 100% and real-world kWh/100 km), Sessions & Locations, Billed Efficiency, Projected Month-end Spend, Battery Degradation, Usable Pack, and Parked Drain.
 - **Charts:** Weekly Energy Usage, Cost per kWh Over Time, Cost per km Over Time, Estimated Range Over Time (real-world @ 80%, rated @ 80%, rated @ 100%), Monthly Spend & Energy, Monthly Distance Driven, and Battery Health Trend.
 - **Tables:** This Month vs. Last Month, Session Averages & Fees, Monthly Summary (last 12 months), and Top 10 Stations by Energy & Cost (including Avg $/kWh).
 
@@ -31,10 +31,10 @@ The Dashboard sections are:
 
 - Syncs ChargeHub charging-session receipts from Gmail.
 - Syncs Tesla Supercharger / Tesla charging history from the Fleet API.
-- Records odometer, battery %, charge limit, rated range, and an estimated usable pack size.
+- Records odometer, battery %, charge limit, rated range, and an estimated usable pack size. A new Odometer row is written only when kilometres change (rounded to 0.1 km) or battery % moves by at least 1 point.
 - Deduplicates sessions by `Session ID` so re-running sync is safe.
 - Writes five tabs: `Dashboard`, `Sessions`, `Odometer`, `Metrics`, `Logs`.
-- Checks Tesla vehicle state hourly and records an odometer snapshot when the car is already online. A sleeping car is woken only when the latest odometer row is stale.
+- Checks Tesla vehicle state hourly and records an odometer snapshot when the car is already online and km or battery % changed. A sleeping car is woken only when the latest odometer row is stale.
 - Shows all-time KPIs, monthly summaries, station totals, battery-health trends, and usage charts. Charts are **not** split by Tesla vs ChargeHub.
 - Adds a **Charging Summary** menu in the spreadsheet.
 
@@ -159,12 +159,14 @@ The first run can take a minute if Gmail has a long receipt history.
 
 ### Upgrading
 
-If this spreadsheet already has synced rows, run **Charging Summary → Fix dates and Tesla tax** once after deploying this version (`migrateDataFixes()` in the Apps Script editor does the same). The migration recomputes `Date` from each stored timestamp in the configured timezone, re-fetches Tesla charging history to split pre-tax `Charging Cost` from `Tax`, leaves the manual baseline odometer row unchanged, and writes WARN lines plus one INFO summary row to the `Logs` tab. It does not append or delete rows, and it is safe to run more than once.
+If this spreadsheet already has synced rows, run **Charging Summary → Set up sheet** once after deploying this version so Metrics formulas and the Dashboard pick up Parked Drain. Then run **Charging Summary → Fix dates and Tesla tax** (`migrateDataFixes()` in the Apps Script editor does the same). The migration recomputes `Date` from each stored timestamp in the configured timezone, re-fetches Tesla charging history to split pre-tax `Charging Cost` from `Tax`, leaves the manual baseline odometer row unchanged, and writes WARN lines plus one INFO summary row to the `Logs` tab. It does not append or delete rows, and it is safe to run more than once.
+
+To collapse older same-km / same-battery odometer rows, run **Charging Summary → Remove duplicate odometer rows** (`dedupeOdometerRows()` in the Apps Script editor). That cleanup keeps the earliest row of each unchanged run, never deletes a manual baseline row, and writes one INFO `odometer_dedupe` summary to `Logs`. It is safe to run more than once.
 
 ## How to use and share
 
 1. Open the Sheet. The first tab is **Dashboard**.
-2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts. After upgrading an existing sheet, run **Fix dates and Tesla tax** once.
+2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts. After upgrading an existing sheet, run **Set up sheet**, then **Fix dates and Tesla tax**, then **Remove duplicate odometer rows** if the Odometer tab still has repeated readings.
 3. Share the Sheet with family members who should see costs and range. Give edit access only to people who should run the menu.
 4. Add a baseline odometer so distance and cost-per-km are meaningful:
    - Open the **Odometer** tab.
@@ -186,10 +188,11 @@ The Dashboard cards show:
 - Projected month-end spend
 - Battery degradation versus the earliest usable-pack or 100% range reading
 - Latest usable pack size
+- Parked drain in battery % per day, with rated-range km lost per day and sampled parked hours in the subtitle
 
 The Dashboard also includes a **This Month vs. Last Month** comparison, session averages and fee totals, a monthly summary table, and the top 10 stations by spend. Stations are grouped by location name only.
 
-Real-world range uses billed charging energy plus the net battery state-of-charge change since the first odometer snapshot, so Sentry Mode, cabin heating, accessory drain, and charging losses are included. Tesla rated range still comes from the latest implied 100% EPA-style reading.
+Real-world range uses billed charging energy plus the net battery state-of-charge change since the first odometer snapshot, so Sentry Mode, cabin heating, accessory drain, and charging losses are included. Tesla rated range still comes from the latest implied 100% EPA-style reading. Parked Drain looks at consecutive Odometer rows where kilometres did not change and battery % fell, ignores charging pairs where battery rose, and stays blank until at least one such parked pair exists. Dropping exact-repeat odometer rows does not change distance driven; real-world range still uses the earliest and latest kept battery readings.
 
 The charts are weekly energy, cost per kWh over time, cost per km over time, estimated range over time (real-world and Tesla rated), monthly spend and energy for the last 12 months, monthly distance driven for the last 12 months, and battery health (rolling usable pack and implied 100% range).
 
@@ -207,9 +210,9 @@ The parser accepts plain-text receipts and falls back to HTML. Free `$0` session
 - `TESLA_REGION=auto` queries both NA and EU Fleet API hosts and merges sessions by `sessionId`. An account's home region can differ from the country where the car is driven.
 - History parsing extracts pre-tax charging cost from `netDue`, tax as `totalDue - netDue`, total cost, kWh, duration, site name, session id, and invoice number. `Date` uses the configured timezone, so a 11:30 PM local session stays on that calendar day.
 - Odometer miles are converted to kilometres.
-- Hourly `syncOdometer` calls `GET /api/1/vehicles` first. If the car is online, it reads `vehicle_data` and appends a snapshot unless the same kilometre reading was already logged in the last 6 hours and battery % moved by less than 2.
+- Hourly `syncOdometer`, **Sync all**, and **Sync Tesla** call `GET /api/1/vehicles` first. If the car is online, they read `vehicle_data` and append a snapshot only when odometer kilometres differ from the latest stored row (rounded to 0.1 km) or battery % moved by at least 1 percentage point. Exact repeats are skipped even after many hours. The first row on an empty tab is always written.
 - If the car is asleep, it is woken only when `TESLA_WAKE_FOR_ODOMETER=true`, or when `TESLA_WAKE_STALE_HOURS` is greater than 0 and the latest odometer row is missing or at least that many hours old. A 6-hour cooldown prevents a failed wake from retrying every hour.
-- Every `wake_up` attempt is recorded on the `Logs` tab. `Logs` also keeps `WARN` and `ERROR` rows from sync, token refresh, and parse failures, plus the INFO summary from `migrateDataFixes()`. Other INFO lines, including routine Tesla token refresh, go to the Apps Script Logger only. Entries older than 60 days are dropped. Tokens, VINs, and emails are redacted.
+- Every `wake_up` attempt is recorded on the `Logs` tab. `Logs` also keeps `WARN` and `ERROR` rows from sync, token refresh, and parse failures, plus the INFO summaries from `migrateDataFixes()` and `dedupeOdometerRows()`. Other INFO lines, including routine Tesla token refresh, go to the Apps Script Logger only. Entries older than 60 days are dropped. Tokens, VINs, and emails are redacted.
 
 ## Extending with a new charging network
 
@@ -286,7 +289,7 @@ npm install
 npm test
 ```
 
-Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing (including `netDue` tax splits), local-timezone dates, date/tax migration planners, region merge, deduplication, stale-wake decisions, hourly odometer dedupe, Logs retention and sheet filtering, Sheets Date / `yyyy-MM-dd HH:mm` timestamps, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing (including `netDue` tax splits), local-timezone dates, date/tax migration planners, region merge, deduplication, stale-wake decisions, odometer append and cleanup rules, parked-drain math, Logs retention and sheet filtering, Sheets Date / `yyyy-MM-dd HH:mm` timestamps, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
 
 CI runs the same `npm test` command on every push and pull request.
 

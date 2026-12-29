@@ -12,6 +12,7 @@ function onOpen() {
     .addItem('Sync Tesla', 'syncTesla')
     .addItem('Sync Odometer Now', 'syncOdometer')
     .addSeparator()
+    .addItem('Remove duplicate odometer rows', 'dedupeOdometerRows')
     .addItem('Fix dates and Tesla tax', 'migrateDataFixes')
     .addItem('Set up sheet', 'setupSheet')
     .addItem('Install daily trigger', 'installTriggers')
@@ -122,10 +123,7 @@ function runSync_(selection) {
   var addedSessions = selection.odometerOnly ? 0 : appendNewSessions(ss, sessions);
   var addedSnapshots = 0;
   if (selection.odometer) {
-    addedSnapshots = appendNewOdometerSnapshots(ss, snapshots, {
-      skipNearDuplicates: !!selection.odometerOnly,
-      now: ctx.now
-    });
+    addedSnapshots = appendNewOdometerSnapshots(ss, snapshots);
   }
   renderDashboard(ss);
   updateLastSynced_(ss, new Date().toISOString());

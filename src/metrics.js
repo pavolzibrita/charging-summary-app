@@ -659,6 +659,188 @@ function odometerDedupeKey(snapshot) {
   return String(stamp) + '|' + String(roundTo(odo, 1));
 }
 
+var ODOMETER_BATTERY_DELTA_PCT = 1;
+
+/**
+ * Convert a battery reading to 0..100 percentage points.
+ * Values greater than 1 are already 0..100; values at or below 1 are fractions.
+ * @param {*} batteryPct
+ * @return {number|null}
+ */
+function batteryPercentPoints(batteryPct) {
+  var fraction = normalizeBatteryFraction(batteryPct);
+  return fraction === null ? null : fraction * 100;
+}
+
+/**
+ * True when two odometer readings match after rounding to 0.1 km.
+ * @param {*} left
+ * @param {*} right
+ * @return {boolean}
+ */
+function odometerKmEquals(left, right) {
+  var a = roundTo(left, 1);
+  var b = roundTo(right, 1);
+  if (a === null || b === null) return false;
+  return a === b;
+}
+
+function odometerSnapshotFields_(snapshot) {
+  if (!snapshot) return null;
+  if (Array.isArray(snapshot)) {
+    return {
+      timestamp: snapshot[0],
+      date: snapshot[1],
+      odometerKm: snapshot[2],
+      batteryPct: snapshot[3],
+      implied100RangeKm: snapshot[6],
+      source: snapshot[9]
+    };
+  }
+  return snapshot;
+}
+
+/**
+ * True when a row is a user-entered baseline that cleanup must leave in place.
+ * Empty Source is treated as manual so a delivery reading without telemetry is kept.
+ * @param {Array|Object} row
+ * @return {boolean}
+ */
+function isProtectedOdometerRow(row) {
+  var fields = odometerSnapshotFields_(row) || {};
+  var source = String(fields.source || '').trim().toLowerCase();
+  return source === 'manual' || source === '';
+}
+
+/**
+ * Skip a snapshot when km is unchanged (0.1 km) and battery % moved by < 1 point.
+ * Elapsed time never keeps a repeat. Missing latest battery with a new battery
+ * reading is treated as a change so the first telemetry row after a baseline is kept.
+ * @param {Object|Array} latest
+ * @param {Object|Array} snapshot
+ * @return {boolean}
+ */
+function shouldSkipUnchangedOdometer(latest, snapshot) {
+  var previous = odometerSnapshotFields_(latest);
+  var next = odometerSnapshotFields_(snapshot);
+  if (!previous || !next) return false;
+  if (!odometerKmEquals(previous.odometerKm, next.odometerKm)) return false;
+
+  var latestBatt = batteryPercentPoints(previous.batteryPct);
+  var snapBatt = batteryPercentPoints(next.batteryPct);
+  if (latestBatt === null && snapBatt !== null) return false;
+  if (latestBatt === null || snapBatt === null) return true;
+  return Math.abs(latestBatt - snapBatt) < ODOMETER_BATTERY_DELTA_PCT;
+}
+
+/**
+ * Keep snapshots that change km or battery % versus the previous kept reading.
+ * The first snapshot is kept when latest is empty.
+ * @param {Array<Object>} snapshots
+ * @param {Object|Array=} latest
+ * @return {Array<Object>}
+ */
+function filterUnchangedOdometerSnapshots(snapshots, latest) {
+  var kept = [];
+  var previous = latest || null;
+  (snapshots || []).forEach(function (snap) {
+    if (shouldSkipUnchangedOdometer(previous, snap)) return;
+    kept.push(snap);
+    previous = snap;
+  });
+  return kept;
+}
+
+/**
+ * Plan removal of exact-repeat odometer rows, keeping the earliest of each run.
+ * Manual / empty-Source rows are never removed. Input order is preserved.
+ * @param {Array<Array|Object>} rows
+ * @return {{kept: Array, removed: number}}
+ */
+function planOdometerDedupe(rows) {
+  var kept = [];
+  var previous = null;
+  var removed = 0;
+  (rows || []).forEach(function (row) {
+    if (isProtectedOdometerRow(row)) {
+      kept.push(row);
+      previous = row;
+      return;
+    }
+    if (previous && shouldSkipUnchangedOdometer(previous, row)) {
+      removed += 1;
+      return;
+    }
+    kept.push(row);
+    previous = row;
+  });
+  return { kept: kept, removed: removed };
+}
+
+function odometerPairTime_(snapshot) {
+  var fields = odometerSnapshotFields_(snapshot) || {};
+  var parsed = parseDateTime(fields.timestamp) || parseDateTime(fields.date);
+  return parsed ? parsed.getTime() : null;
+}
+
+/**
+ * Parked drain from consecutive odometer pairs where km did not change and
+ * battery % decreased. Charging pairs (battery increased) are excluded.
+ * Average %/day is total drop divided by sampled parked days.
+ * @param {Array<Object|Array>} snapshots
+ * @param {number=} implied100RangeKm
+ * @return {{avgPctPerDay: number|null, ratedKmLostPerDay: number|null, parkedHours: number|null, pairCount: number}}
+ */
+function parkedDrainFromSnapshots(snapshots, implied100RangeKm) {
+  var rows = (snapshots || []).map(odometerSnapshotFields_).filter(function (snap) {
+    return snap && toNumber(snap.odometerKm) !== null && odometerPairTime_(snap) !== null;
+  }).slice().sort(function (a, b) {
+    return odometerPairTime_(a) - odometerPairTime_(b);
+  });
+
+  var totalDrop = 0;
+  var totalHours = 0;
+  var pairCount = 0;
+  for (var i = 1; i < rows.length; i++) {
+    var previous = rows[i - 1];
+    var current = rows[i];
+    if (!odometerKmEquals(previous.odometerKm, current.odometerKm)) continue;
+    var prevBatt = batteryPercentPoints(previous.batteryPct);
+    var currBatt = batteryPercentPoints(current.batteryPct);
+    if (prevBatt === null || currBatt === null) continue;
+    if (currBatt >= prevBatt) continue;
+    var hours = (odometerPairTime_(current) - odometerPairTime_(previous)) / 3600000;
+    if (!(hours > 0)) continue;
+    totalDrop += prevBatt - currBatt;
+    totalHours += hours;
+    pairCount += 1;
+  }
+
+  if (!(totalHours > 0) || pairCount === 0) {
+    return {
+      avgPctPerDay: null,
+      ratedKmLostPerDay: null,
+      parkedHours: null,
+      pairCount: 0
+    };
+  }
+
+  var avgPctPerDay = totalDrop / (totalHours / 24);
+  var range100 = toNumber(implied100RangeKm);
+  if (range100 === null) {
+    for (var j = rows.length - 1; j >= 0; j--) {
+      range100 = toNumber(rows[j].implied100RangeKm);
+      if (range100 !== null) break;
+    }
+  }
+  return {
+    avgPctPerDay: avgPctPerDay,
+    ratedKmLostPerDay: range100 !== null && range100 > 0 ? avgPctPerDay * range100 / 100 : null,
+    parkedHours: totalHours,
+    pairCount: pairCount
+  };
+}
+
 /**
  * Sort sessions chronologically by start time, then session id.
  * @param {Array<Object>} sessions
@@ -707,6 +889,14 @@ if (typeof module !== 'undefined' && module.exports) {
     filterNewSessions: filterNewSessions,
     filterNewOdometerSnapshots: filterNewOdometerSnapshots,
     odometerDedupeKey: odometerDedupeKey,
+    ODOMETER_BATTERY_DELTA_PCT: ODOMETER_BATTERY_DELTA_PCT,
+    batteryPercentPoints: batteryPercentPoints,
+    odometerKmEquals: odometerKmEquals,
+    isProtectedOdometerRow: isProtectedOdometerRow,
+    shouldSkipUnchangedOdometer: shouldSkipUnchangedOdometer,
+    filterUnchangedOdometerSnapshots: filterUnchangedOdometerSnapshots,
+    planOdometerDedupe: planOdometerDedupe,
+    parkedDrainFromSnapshots: parkedDrainFromSnapshots,
     sortSessionsChronologically: sortSessionsChronologically
   };
 }

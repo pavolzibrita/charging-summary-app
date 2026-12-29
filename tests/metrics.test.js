@@ -172,6 +172,42 @@ describe('metric math', () => {
     assert.doesNotMatch(sheet, /\(B33-B34\)\/100\*B16/);
     assert.doesNotMatch(sheet, /\(B33-batt\)\/100\*pack/);
   });
+
+  it('keeps battery-adjusted real-world range unchanged after dropping exact-repeat odometer rows', () => {
+    const sessions = [
+      { date: '2026-12-05', energyKwh: 100.00, totalCost: 40 },
+      { date: '2026-12-20', energyKwh: 127.18, totalCost: 50 }
+    ];
+    const snapshots = [
+      { timestamp: '2026-12-01T08:00:00.000Z', date: '2026-12-01', odometerKm: 19, batteryPct: 80, usablePackKwh: 82.10 },
+      { timestamp: '2026-12-01T12:00:00.000Z', date: '2026-12-01', odometerKm: 19, batteryPct: 80.2, usablePackKwh: 82.10 },
+      { timestamp: '2026-12-28T12:00:00.000Z', date: '2026-12-28', odometerKm: 1299.91, batteryPct: 30, usablePackKwh: 82.27 },
+      { timestamp: '2026-12-28T16:00:00.000Z', date: '2026-12-28', odometerKm: 1299.91, batteryPct: 30.2, usablePackKwh: 82.27 },
+      { timestamp: '2026-12-28T22:00:00.000Z', date: '2026-12-28', odometerKm: 1299.91, batteryPct: 29, usablePackKwh: 82.27 }
+    ];
+    const cleaned = metrics.planOdometerDedupe(snapshots.map(function (snap) {
+      return [
+        snap.timestamp, snap.date, snap.odometerKm, snap.batteryPct, '', '', '', snap.usablePackKwh, '', 'tesla'
+      ];
+    })).kept.map(function (row) {
+      return {
+        timestamp: row[0],
+        date: row[1],
+        odometerKm: row[2],
+        batteryPct: row[3],
+        usablePackKwh: row[7]
+      };
+    });
+    assert.equal(cleaned.length, 3);
+    assert.equal(cleaned[0].batteryPct, 80);
+    assert.equal(cleaned[cleaned.length - 1].batteryPct, 29);
+    const before = metrics.realWorldEfficiencyAndRange(sessions, snapshots, 80);
+    const after = metrics.realWorldEfficiencyAndRange(sessions, cleaned, 80);
+    assert.equal(after.distanceKm, before.distanceKm);
+    assert.equal(after.billedKwhSinceBaseline, before.billedKwhSinceBaseline);
+    assert.ok(Math.abs(after.realWorldRangeAtTargetKm - before.realWorldRangeAtTargetKm) < 1e-9);
+    assert.ok(Math.abs(after.realWorldEfficiencyKwhPer100Km - before.realWorldEfficiencyKwhPer100Km) < 1e-9);
+  });
 });
 
 describe('configuration', () => {

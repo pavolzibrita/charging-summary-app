@@ -10,8 +10,8 @@ var DASHBOARD_ACCENT = '#0369a1';
 var DASHBOARD_MUTED = '#64748b';
 var DASHBOARD_MONTHLY_ROWS = 12;
 var DASHBOARD_TOP_STATION_ROWS = 10;
-var DASHBOARD_KPI_LAST_ROW = 15;
-var DASHBOARD_CHART_START_ROW = 17;
+var DASHBOARD_KPI_LAST_ROW = 19;
+var DASHBOARD_CHART_START_ROW = 21;
 var DASHBOARD_CHART_ROW_SPAN = 14;
 var DASHBOARD_CHART_BLOCK_COUNT = 4;
 var DASHBOARD_WEEKLY_MAX_ROWS = 80;
@@ -40,7 +40,7 @@ function renderDashboard(ss) {
   var pageRows = dashboardPageRowCount_();
   sheet.getRange(1, 1, pageRows, 16).setBackground(DASHBOARD_PAGE_BG);
   sheet.setRowHeights(1, pageRows, 24);
-  sheet.setRowHeights(5, 11, 26);
+  sheet.setRowHeights(5, 15, 26);
 
   for (var col = 1; col <= 16; col++) {
     sheet.setColumnWidth(col, 92);
@@ -90,14 +90,22 @@ function renderDashboard(ss) {
     { range: 'A13:B15', label: 'Billed Efficiency (kWh/100 km)', formula: '=Metrics!B13', format: '0.00' },
     { range: 'C13:D15', label: 'Projected Month-end Spend', formula: '=Metrics!B14', format: '$#,##0.00' },
     { range: 'E13:F15', label: 'Battery Degradation', formula: '=Metrics!B15', format: '0.0%' },
-    { range: 'G13:H15', label: 'Usable Pack (kWh)', formula: '=Metrics!B16', format: '0.00' }
+    { range: 'G13:H15', label: 'Usable Pack (kWh)', formula: '=Metrics!B16', format: '0.00' },
+    {
+      range: 'A17:B19',
+      label: 'Parked Drain (%/day)',
+      formula: '=Metrics!B41',
+      format: '0.00',
+      blankText: '—',
+      subtitleFormula: 'IF(ISNUMBER(Metrics!B41),IF(ISNUMBER(Metrics!B42),TEXT(Metrics!B42,"0.0")&" km/day · ","")&IF(ISNUMBER(Metrics!B43),TEXT(Metrics!B43,"0")&" h parked",""),"—")'
+    }
   ];
 
   cards.forEach(function (card) {
     paintKpiCard_(sheet, card);
   });
 
-  sheet.getRange('A5:H15').setFontFamily('Arial');
+  sheet.getRange('A5:H19').setFontFamily('Arial');
 
   SpreadsheetApp.flush();
   insertUsageCharts_(sheet);
@@ -123,7 +131,10 @@ function paintKpiCard_(sheet, card) {
   if (card.format === '@') {
     labelCell.setFormula('=IFERROR("' + card.label + '"&CHAR(10)&' + valueExpr + ',"' + card.label + '")');
   } else {
-    var formula = '=IFERROR("' + card.label + '"&CHAR(10)&TEXT(' + valueExpr + ',"' + card.format + '")';
+    var valueText = card.blankText
+      ? 'IF(NOT(ISNUMBER(' + valueExpr + ')),"' + card.blankText + '",TEXT(' + valueExpr + ',"' + card.format + '"))'
+      : 'TEXT(' + valueExpr + ',"' + card.format + '")';
+    var formula = '=IFERROR("' + card.label + '"&CHAR(10)&' + valueText;
     if (card.subtitleFormula) {
       formula += '&CHAR(10)&' + card.subtitleFormula;
     }

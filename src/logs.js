@@ -18,8 +18,6 @@ var LOG_LEVELS = ['INFO', 'WARN', 'ERROR'];
 var LOG_SOURCES = ['tesla', 'chargehub', 'sync', 'sheet', 'migrate'];
 var LOG_RETENTION_DAYS = 60;
 var WAKE_COOLDOWN_HOURS = 6;
-var HOURLY_ODOMETER_DEDUPE_HOURS = 6;
-var HOURLY_ODOMETER_BATTERY_DELTA_PCT = 2;
 
 /**
  * Redact tokens, secrets, VINs, and emails from log text.
@@ -39,8 +37,8 @@ function redactLogText(value) {
 }
 
 /**
- * Logs tab keeps wake_up attempts, WARN/ERROR rows, and the migration summary.
- * Other INFO rows stay in Logger / console only.
+ * Logs tab keeps wake_up attempts, WARN/ERROR rows, the migration summary,
+ * and the odometer dedupe summary. Other INFO rows stay in Logger / console only.
  * @param {Object} entry
  * @return {boolean}
  */
@@ -48,7 +46,7 @@ function shouldWriteLogToSheet(entry) {
   entry = entry || {};
   var event = String(entry.event || '');
   var level = String(entry.level || 'INFO').toUpperCase();
-  if (event === 'wake_up' || event === 'migrate_done') return true;
+  if (event === 'wake_up' || event === 'migrate_done' || event === 'odometer_dedupe') return true;
   return level === 'WARN' || level === 'ERROR';
 }
 
@@ -173,63 +171,6 @@ function shouldWakeForOdometer(options) {
   }
 
   return { wake: false, reason: 'fresh', elapsedHours: elapsedHours };
-}
-
-/**
- * Convert a battery reading to 0..100 percentage points.
- * @param {*} batteryPct
- * @return {number|null}
- */
-function batteryPercentPoints_(batteryPct) {
-  var value = toNumber(batteryPct);
-  if (value === null) return null;
-  return value > 1 ? value : value * 100;
-}
-
-/**
- * Skip hourly odometer writes when km is unchanged and battery % moved < 2
- * within the last 6 hours.
- * @param {Object} latest
- * @param {Object} snapshot
- * @param {Date|string=} now
- * @param {number=} windowHours
- * @return {boolean}
- */
-function shouldSkipNearDuplicateOdometer(latest, snapshot, now, windowHours) {
-  if (!latest || !snapshot) return false;
-  var latestAt = parseDateTime(latest.timestamp);
-  if (!latestAt) return false;
-  var current = parseDateTime(now) || new Date();
-  var hours = windowHours == null ? HOURLY_ODOMETER_DEDUPE_HOURS : windowHours;
-  var ageHours = (current.getTime() - latestAt.getTime()) / 3600000;
-  if (ageHours >= hours) return false;
-
-  var latestKm = roundTo(latest.odometerKm, 1);
-  var snapKm = roundTo(snapshot.odometerKm, 1);
-  if (latestKm === null || snapKm === null || latestKm !== snapKm) return false;
-
-  var latestBatt = batteryPercentPoints_(latest.batteryPct);
-  var snapBatt = batteryPercentPoints_(snapshot.batteryPct);
-  if (latestBatt === null || snapBatt === null) return false;
-  return Math.abs(latestBatt - snapBatt) < HOURLY_ODOMETER_BATTERY_DELTA_PCT;
-}
-
-/**
- * Filter snapshots that would spam near-identical hourly rows.
- * @param {Array<Object>} snapshots
- * @param {Object} latest
- * @param {Date|string=} now
- * @return {Array<Object>}
- */
-function filterNearDuplicateOdometerSnapshots(snapshots, latest, now) {
-  var kept = [];
-  var previous = latest;
-  (snapshots || []).forEach(function (snap) {
-    if (shouldSkipNearDuplicateOdometer(previous, snap, now)) return;
-    kept.push(snap);
-    previous = snap;
-  });
-  return kept;
 }
 
 function ensureLogsSheet_(ss) {
@@ -374,14 +315,11 @@ if (typeof module !== 'undefined' && module.exports) {
     LOG_SOURCES: LOG_SOURCES,
     LOG_RETENTION_DAYS: LOG_RETENTION_DAYS,
     WAKE_COOLDOWN_HOURS: WAKE_COOLDOWN_HOURS,
-    HOURLY_ODOMETER_DEDUPE_HOURS: HOURLY_ODOMETER_DEDUPE_HOURS,
     redactLogText: redactLogText,
     shouldWriteLogToSheet: shouldWriteLogToSheet,
     buildLogRow: buildLogRow,
     pruneLogRows: pruneLogRows,
     shouldKeepLogRow: shouldKeepLogRow,
-    shouldWakeForOdometer: shouldWakeForOdometer,
-    shouldSkipNearDuplicateOdometer: shouldSkipNearDuplicateOdometer,
-    filterNearDuplicateOdometerSnapshots: filterNearDuplicateOdometerSnapshots
+    shouldWakeForOdometer: shouldWakeForOdometer
   };
 }

@@ -28,6 +28,9 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(sheet, /AT4/);
     assert.match(sheet, /Monthly Chart \(Last 12\)/);
     assert.match(sheet, /AW4/);
+    assert.match(sheet, /Parked Drain Pairs/);
+    assert.match(sheet, /BB4/);
+    assert.match(sheet, /Parked Drain \(%\/day\)/);
     assert.doesNotMatch(sheet, /A15'\)\.setValue\('Efficiency Over Time'\)/);
     assert.doesNotMatch(sheet, /getRange\('A16:F16'\)/);
     assert.match(sheet, /setNumberFormat\('yyyy-mm-dd'\)/);
@@ -93,7 +96,9 @@ describe('Metrics and Dashboard layout', () => {
     assert.ok(monthlyAt < stationsAt);
     assert.match(dashboard, /ARRAY_CONSTRAIN\(SORT\(FILTER\(Metrics!X4:AE,Metrics!X4:X<>""\),1,FALSE\),12,8\)/);
     assert.doesNotMatch(dashboard, /Metrics!X4:AE87/);
-    assert.match(dashboard, /DASHBOARD_CHART_START_ROW = 17/);
+    assert.match(dashboard, /DASHBOARD_CHART_START_ROW = 21/);
+    assert.match(dashboard, /Parked Drain \(%\/day\)/);
+    assert.match(dashboard, /Metrics!B41/);
   });
 
   it('computes Spend to Date per odometer snapshot with BYROW', () => {
