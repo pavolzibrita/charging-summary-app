@@ -65,6 +65,7 @@ function renderDashboard(ss) {
   sheet.getRange('C3').setValue('Target charge limit %');
   sheet.getRange('C3').setFontColor(DASHBOARD_MUTED).setBackground(DASHBOARD_PAGE_BG).setFontSize(10);
   sheet.getRange('D3').setValue(config.targetChargeLimitPct).setBackground('#e0f2fe').setFontWeight('bold');
+  paintTeslaConnectionStatus_(sheet, config);
 
   var cards = [
     { range: 'A5:B7', label: 'Total Spent', formula: '=Metrics!B3', format: '$#,##0.00' },
@@ -114,6 +115,31 @@ function renderDashboard(ss) {
   paintMonthlySummary_(sheet);
   paintTopStations_(sheet);
   sheet.setTabColor('#0f172a');
+}
+
+function paintTeslaConnectionStatus_(sheet, config) {
+  sheet.getRange('E3').setValue('Tesla').setFontColor(DASHBOARD_MUTED).setBackground(DASHBOARD_PAGE_BG).setFontSize(10);
+  var statusCell = sheet.getRange('F3');
+  statusCell.setBackground(DASHBOARD_PAGE_BG).setFontWeight('bold');
+  statusCell.clearContent();
+  if (!config || !config.teslaEnabled) {
+    statusCell.setValue('Off').setFontColor(DASHBOARD_MUTED);
+    return;
+  }
+  var status = typeof teslaConnectionStatus_ === 'function'
+    ? teslaConnectionStatus_(config)
+    : { ok: true, label: 'Connected', reconnectUrl: '' };
+  if (status.ok) {
+    statusCell.setValue('Connected').setFontColor('#047857');
+    return;
+  }
+  statusCell.setFontColor('#b45309');
+  if (status.reconnectUrl) {
+    var safeUrl = String(status.reconnectUrl).replace(/"/g, '');
+    statusCell.setFormula('=HYPERLINK("' + safeUrl + '","Reconnect Tesla")');
+    return;
+  }
+  statusCell.setValue('Needs reconnect');
 }
 
 function paintKpiCard_(sheet, card) {

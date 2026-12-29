@@ -11,6 +11,7 @@ function onOpen() {
     .addItem('Sync ChargeHub', 'syncChargeHub')
     .addItem('Sync Tesla', 'syncTesla')
     .addItem('Sync Odometer Now', 'syncOdometer')
+    .addItem('Reconnect Tesla', 'showTeslaReconnectDialog')
     .addSeparator()
     .addItem('Remove duplicate odometer rows', 'dedupeOdometerRows')
     .addItem('Fix dates and Tesla tax', 'migrateDataFixes')
@@ -96,26 +97,30 @@ function runSync_(selection) {
       try {
         sessions = sessions.concat(provider.syncSessions(ctx) || []);
       } catch (err) {
-        emitLog_(ctx, {
-          level: 'ERROR',
-          source: provider.id === 'chargehub' ? 'chargehub' : (provider.id === 'tesla' ? 'tesla' : 'sync'),
-          event: 'sync_error',
-          message: provider.name + ' session sync failed.',
-          details: redactLogText(err && err.message ? err.message : err)
-        });
+        if (!(typeof isTeslaNeedsReconnectError_ === 'function' && isTeslaNeedsReconnectError_(err))) {
+          emitLog_(ctx, {
+            level: 'ERROR',
+            source: provider.id === 'chargehub' ? 'chargehub' : (provider.id === 'tesla' ? 'tesla' : 'sync'),
+            event: 'sync_error',
+            message: provider.name + ' session sync failed.',
+            details: redactLogText(err && err.message ? err.message : err)
+          });
+        }
       }
     }
     if (selection.odometer && typeof provider.syncOdometer === 'function') {
       try {
         snapshots = snapshots.concat(provider.syncOdometer(ctx) || []);
       } catch (err) {
-        emitLog_(ctx, {
-          level: 'ERROR',
-          source: provider.id === 'tesla' ? 'tesla' : 'sync',
-          event: 'sync_error',
-          message: provider.name + ' odometer sync failed.',
-          details: redactLogText(err && err.message ? err.message : err)
-        });
+        if (!(typeof isTeslaNeedsReconnectError_ === 'function' && isTeslaNeedsReconnectError_(err))) {
+          emitLog_(ctx, {
+            level: 'ERROR',
+            source: provider.id === 'tesla' ? 'tesla' : 'sync',
+            event: 'sync_error',
+            message: provider.name + ' odometer sync failed.',
+            details: redactLogText(err && err.message ? err.message : err)
+          });
+        }
       }
     }
   });

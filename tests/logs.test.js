@@ -119,6 +119,12 @@ describe('Logs tab schema and retention', () => {
       event: 'odometer_dedupe',
       message: 'Removed 4 duplicate odometer rows'
     }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'tesla',
+      event: 'tesla_connected',
+      message: 'Tesla account connected. Refresh token stored in Script Properties.'
+    }), true);
 
     const logsSrc = readSrc('logs.js');
     assert.match(logsSrc, /shouldWriteLogToSheet/);
