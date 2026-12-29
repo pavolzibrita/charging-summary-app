@@ -125,18 +125,92 @@ function distanceDrivenKm(odometerKmValues) {
   return Math.max.apply(null, values) - Math.min.apply(null, values);
 }
 
+function dateKeyFromValue_(value) {
+  if (value === null || value === undefined || value === '') return '';
+  var text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  var parsed = parseDateTime(value);
+  return parsed ? toIsoDate(parsed) : '';
+}
+
 function sessionDateKey_(session) {
   if (!session) return '';
-  if (session.date) return String(session.date).slice(0, 10);
+  var fromDate = dateKeyFromValue_(session.date);
+  if (fromDate) return fromDate;
   var parsed = parseDateTime(session.startTime);
   return parsed ? toIsoDate(parsed) : '';
 }
 
 function odometerDateKey_(snapshot) {
   if (!snapshot) return '';
-  if (snapshot.date) return String(snapshot.date).slice(0, 10);
-  var parsed = parseDateTime(snapshot.timestamp);
+  var fields = Array.isArray(snapshot) ? odometerSnapshotFields_(snapshot) : snapshot;
+  var fromDate = dateKeyFromValue_(fields && fields.date);
+  if (fromDate) return fromDate;
+  var parsed = parseDateTime(fields && fields.timestamp);
   return parsed ? toIsoDate(parsed) : '';
+}
+
+/**
+ * Instant of an odometer snapshot in milliseconds, or null.
+ * Prefers Timestamp and falls back to Date. Accepts Date objects, ISO strings,
+ * and Sheets display text.
+ * @param {Object|Array} snapshot
+ * @return {number|null}
+ */
+function odometerSnapshotTimeMs(snapshot) {
+  var fields = odometerSnapshotFields_(snapshot);
+  if (!fields && snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)) {
+    fields = snapshot;
+  }
+  if (!fields) return null;
+  var parsed = parseDateTime(fields.timestamp) || parseDateTime(fields.date);
+  return parsed ? parsed.getTime() : null;
+}
+
+/**
+ * Sort odometer snapshots by parsed timestamp. Equal or missing times keep
+ * their original order so same-day rows stay chronological when timestamps match.
+ * @param {Array<Object|Array>} snapshots
+ * @return {Array<Object|Array>}
+ */
+function sortOdometerSnapshotsChronologically(snapshots) {
+  return (snapshots || []).map(function (snap, index) {
+    return { snap: snap, index: index, time: odometerSnapshotTimeMs(snap) };
+  }).sort(function (a, b) {
+    var ta = a.time === null ? Infinity : a.time;
+    var tb = b.time === null ? Infinity : b.time;
+    if (ta !== tb) return ta - tb;
+    return a.index - b.index;
+  }).map(function (row) {
+    return row.snap;
+  });
+}
+
+/**
+ * Latest odometer snapshot from mixed sheet rows or objects.
+ * @param {Array<Object|Array>} rows
+ * @return {Object|null}
+ */
+function latestOdometerSnapshotFromRows(rows) {
+  var latest = null;
+  var latestTime = -1;
+  (rows || []).forEach(function (row) {
+    var fields = odometerSnapshotFields_(row);
+    if (!fields) return;
+    var time = odometerSnapshotTimeMs(fields);
+    var rank = time === null ? -1 : time;
+    if (!latest || rank >= latestTime) {
+      latestTime = rank;
+      latest = {
+        timestamp: time === null ? (fields.timestamp || fields.date || '') : new Date(time).toISOString(),
+        date: fields.date || '',
+        odometerKm: fields.odometerKm,
+        batteryPct: fields.batteryPct,
+        source: fields.source
+      };
+    }
+  });
+  return latest;
 }
 
 /**
@@ -222,7 +296,7 @@ function monthKeyFromDate_(value) {
 }
 
 function odometerReadings_(snapshots) {
-  return (snapshots || []).map(function (snap) {
+  return sortOdometerSnapshotsChronologically(snapshots).map(function (snap) {
     return {
       date: odometerDateKey_(snap),
       km: toNumber(snap && snap.odometerKm),
@@ -232,24 +306,12 @@ function odometerReadings_(snapshots) {
     };
   }).filter(function (row) {
     return row.date && row.km !== null;
-  }).sort(function (a, b) {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.km !== b.km) return a.km - b.km;
-    return String(a.timestamp).localeCompare(String(b.timestamp));
   });
 }
 
 function sortedOdometerSnapshots_(snapshots) {
-  return (snapshots || []).filter(function (snap) {
+  return sortOdometerSnapshotsChronologically(snapshots).filter(function (snap) {
     return snap && toNumber(snap.odometerKm) !== null && odometerDateKey_(snap);
-  }).slice().sort(function (a, b) {
-    var dateA = odometerDateKey_(a);
-    var dateB = odometerDateKey_(b);
-    if (dateA !== dateB) return dateA < dateB ? -1 : 1;
-    var kmA = toNumber(a.odometerKm);
-    var kmB = toNumber(b.odometerKm);
-    if (kmA !== kmB) return kmA - kmB;
-    return String(a.timestamp || a.date || '').localeCompare(String(b.timestamp || b.date || ''));
   });
 }
 
@@ -485,8 +547,9 @@ function lastNonEmptyNumber_(values) {
  * @return {{usablePackPct: number|null, rangePct: number|null, degradationPct: number|null}}
  */
 function batteryDegradation(snapshots) {
-  var packs = (snapshots || []).map(function (snap) { return snap && snap.usablePackKwh; });
-  var ranges = (snapshots || []).map(function (snap) { return snap && snap.implied100RangeKm; });
+  var ordered = sortOdometerSnapshotsChronologically(snapshots);
+  var packs = ordered.map(function (snap) { return snap && snap.usablePackKwh; });
+  var ranges = ordered.map(function (snap) { return snap && snap.implied100RangeKm; });
   var firstPack = firstNonEmptyNumber_(packs);
   var lastPack = lastNonEmptyNumber_(packs);
   var firstRange = firstNonEmptyNumber_(ranges);
@@ -653,10 +716,13 @@ function filterNewOdometerSnapshots(snapshots, existingKeys) {
 
 function odometerDedupeKey(snapshot) {
   if (!snapshot) return '';
-  var stamp = snapshot.timestamp || snapshot.date || '';
-  var odo = snapshot.odometerKm;
+  var fields = odometerSnapshotFields_(snapshot) || snapshot;
+  var stamp = fields.timestamp || fields.date || '';
+  var parsed = parseDateTime(stamp);
+  var stampKey = parsed ? parsed.toISOString() : String(stamp);
+  var odo = fields.odometerKm;
   if (odo === null || odo === undefined || odo === '') return '';
-  return String(stamp) + '|' + String(roundTo(odo, 1));
+  return stampKey + '|' + String(roundTo(odo, 1));
 }
 
 var ODOMETER_BATTERY_DELTA_PCT = 1;
@@ -694,6 +760,7 @@ function odometerSnapshotFields_(snapshot) {
       odometerKm: snapshot[2],
       batteryPct: snapshot[3],
       implied100RangeKm: snapshot[6],
+      usablePackKwh: snapshot[7],
       source: snapshot[9]
     };
   }
@@ -792,10 +859,8 @@ function odometerPairTime_(snapshot) {
  * @return {{avgPctPerDay: number|null, ratedKmLostPerDay: number|null, parkedHours: number|null, pairCount: number}}
  */
 function parkedDrainFromSnapshots(snapshots, implied100RangeKm) {
-  var rows = (snapshots || []).map(odometerSnapshotFields_).filter(function (snap) {
+  var rows = sortOdometerSnapshotsChronologically(snapshots).map(odometerSnapshotFields_).filter(function (snap) {
     return snap && toNumber(snap.odometerKm) !== null && odometerPairTime_(snap) !== null;
-  }).slice().sort(function (a, b) {
-    return odometerPairTime_(a) - odometerPairTime_(b);
   });
 
   var totalDrop = 0;
@@ -871,6 +936,9 @@ if (typeof module !== 'undefined' && module.exports) {
     firstOdometerBatteryPct: firstOdometerBatteryPct,
     latestOdometerBatteryPct: latestOdometerBatteryPct,
     latestUsablePackKwh: latestUsablePackKwh,
+    odometerSnapshotTimeMs: odometerSnapshotTimeMs,
+    sortOdometerSnapshotsChronologically: sortOdometerSnapshotsChronologically,
+    latestOdometerSnapshotFromRows: latestOdometerSnapshotFromRows,
     billedEnergySinceBaseline: billedEnergySinceBaseline,
     realWorldEfficiencyAndRange: realWorldEfficiencyAndRange,
     realWorldRangeSeries: realWorldRangeSeries,

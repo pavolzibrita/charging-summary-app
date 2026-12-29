@@ -101,7 +101,9 @@ function setupSheet() {
   sessions.getRange('R2:R').setNumberFormat('yyyy-mm-dd');
   sessions.getRange('D2:D').setNumberFormat('yyyy-mm-dd');
   writeHeaders_(odometer, ODOMETER_HEADERS);
+  odometer.getRange('A2:A').setNumberFormat('@');
   odometer.getRange('B2:B').setNumberFormat('yyyy-mm-dd');
+  normalizeAndSortOdometerSheet_(odometer);
   sessions.autoResizeColumns(1, SESSION_HEADERS.length);
   odometer.autoResizeColumns(1, ODOMETER_HEADERS.length);
   writeHeaders_(logs, LOG_HEADERS);
@@ -139,15 +141,15 @@ function writeMetricsFormulas_(sheet) {
     ['Distance Driven (km)', '=IF(COUNT(Odometer!C2:C)<2,0,MAX(Odometer!C2:C)-MIN(Odometer!C2:C))'],
     ['Avg Cost per km', '=IF(OR(B5=0,COUNT(Odometer!B2:B)=0),"",IFERROR(' + baselineSpend + '/B5,""))'],
     ['Avg Cost per kWh', '=IF(B4=0,"",B3/B4)'],
-    ['Est. Range at Target (km)', '=IFERROR(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>"")))*B12/100,"")'],
-    ['Est. Range at 100% (km)', '=IFERROR(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>""))),"")'],
+    ['Est. Range at Target (km)', '=IFERROR(' + odometerChronologicalValueFormula_('Odometer!G2:G', true) + '*B12/100,"")'],
+    ['Est. Range at 100% (km)', '=IFERROR(' + odometerChronologicalValueFormula_('Odometer!G2:G', true) + ',"")'],
     ['Total Sessions', '=COUNTA(Sessions!A2:A)'],
     ['Unique Locations', '=IFERROR(COUNTA(UNIQUE(FILTER(Sessions!M2:M,Sessions!M2:M<>""))),0)'],
     ['Target Charge Limit %', '=IFERROR(VALUE(Dashboard!D3),80)'],
     ['Efficiency (kWh/100 km)', '=IF(OR(B5=0,COUNT(Odometer!B2:B)=0),"",IFERROR(' + baselineEnergy + '/B5*100,""))'],
     ['Projected Month-end Spend', '=IFERROR(B23/DAY(TODAY())*DAY(EOMONTH(TODAY(),0)),"")'],
-    ['Battery Degradation %', '=IFERROR(IF(COUNT(Odometer!H2:H)>0,(INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),1)-INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),COUNTA(FILTER(Odometer!H2:H,Odometer!H2:H<>""))))/INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),1),IF(COUNT(Odometer!G2:G)>0,(INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),1)-INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),COUNTA(FILTER(Odometer!G2:G,Odometer!G2:G<>""))))/INDEX(FILTER(Odometer!G2:G,Odometer!G2:G<>""),1),"")),"")'],
-    ['Latest Usable Pack (kWh)', '=IFERROR(INDEX(FILTER(Odometer!H2:H,Odometer!H2:H<>""),COUNTA(FILTER(Odometer!H2:H,Odometer!H2:H<>""))),"")'],
+    ['Battery Degradation %', '=IFERROR(IF(COUNT(Odometer!H2:H)>0,(' + odometerChronologicalValueFormula_('Odometer!H2:H', false) + '-' + odometerChronologicalValueFormula_('Odometer!H2:H', true) + ')/' + odometerChronologicalValueFormula_('Odometer!H2:H', false) + ',IF(COUNT(Odometer!G2:G)>0,(' + odometerChronologicalValueFormula_('Odometer!G2:G', false) + '-' + odometerChronologicalValueFormula_('Odometer!G2:G', true) + ')/' + odometerChronologicalValueFormula_('Odometer!G2:G', false) + ',"")),"")'],
+    ['Latest Usable Pack (kWh)', '=IFERROR(' + odometerChronologicalValueFormula_('Odometer!H2:H', true) + ',"")'],
     ['Avg Cost / Session', '=IF(B10=0,"",B3/B10)'],
     ['Avg Energy / Session (kWh)', '=IF(B10=0,"",B4/B10)'],
     ['Avg Duration (min)', '=IF(B10=0,"",IFERROR(AVERAGE(Sessions!E2:E),""))'],
@@ -164,8 +166,8 @@ function writeMetricsFormulas_(sheet) {
     ['Last Month Distance (km)', '=IFERROR(IF(COUNTIFS(Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ',Odometer!C2:C,">0")=0,"",MAXIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + ')-IF(COUNTIFS(Odometer!B2:B,"<"&' + lastMonthStart + ',Odometer!C2:C,">0")=0,MINIFS(Odometer!C2:C,Odometer!B2:B,">="&' + lastMonthStart + ',Odometer!B2:B,"<"&' + thisMonthStart + '),MAXIFS(Odometer!C2:C,Odometer!B2:B,"<"&' + lastMonthStart + '))),"")'],
     ['This Month Avg $/km', '=IF(OR(B29="",B29=0),"",IFERROR(B23/B29,""))'],
     ['Last Month Avg $/km', '=IF(OR(B30="",B30=0),"",IFERROR(B24/B30,""))'],
-    ['First Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,TRUE),1,3),"")'],
-    ['Latest Battery %', '=IFERROR(INDEX(SORT(FILTER(Odometer!B2:D,Odometer!C2:C<>""),1,FALSE),1,3),"")'],
+    ['First Battery %', '=IFERROR(' + odometerChronologicalBatteryFormula_(false) + ',"")'],
+    ['Latest Battery %', '=IFERROR(' + odometerChronologicalBatteryFormula_(true) + ',"")'],
     ['Net Battery Delta (kWh)', '=IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(B34)),NOT(ISNUMBER(B16))),0,(IF(B33>1,B33/100,B33)-IF(B34>1,B34/100,B34))*B16)'],
     ['Billed Energy Since Baseline (kWh)', '=IF(COUNT(Odometer!B2:B)=0,0,' + baselineEnergy + ')'],
     ['Battery-Adjusted Energy (kWh)', '=B36+B35'],
@@ -307,7 +309,7 @@ function writeMetricsFormulas_(sheet) {
   sheet.getRange('AT3:AU3').setValues([['Real-World Range at Target (km)', 'Real-World Range at 100% (km)']]);
   sheet.getRange('AT3:AU3').setFontWeight('bold').setBackground('#e2e8f0');
   sheet.getRange('AU4').setFormula(
-    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(P4:P120,LAMBDA(dt,IF(dt="",IFERROR(1/0),IFERROR(LET(idx,MATCH(dt,P4:P120,0),dist,INDEX(R4:R120,idx),batt,INDEX(FILTER(Odometer!D2:D,Odometer!C2:C<>""),idx),packRaw,INDEX(FILTER(Odometer!H2:H,Odometer!C2:C<>""),idx),pack,IF(ISNUMBER(packRaw),packRaw,B16),billed,SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt),delta,IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(batt)),NOT(ISNUMBER(pack))),0,(IF(B33>1,B33/100,B33)-IF(batt>1,batt/100,batt))*pack),energy,billed+delta,IF(OR(NOT(ISNUMBER(dist)),dist<=0,energy<=0,NOT(ISNUMBER(pack)),pack<=0),1/0,pack/(energy/dist))),1/0)))),IFERROR(1/0)))'
+    '=IF(COUNT(Odometer!B2:B)=0,IFERROR(1/0),IFERROR(BYROW(SEQUENCE(117),LAMBDA(i,IF(INDEX(P4:P120,i)="",IFERROR(1/0),IFERROR(LET(dt,INDEX(P4:P120,i),dist,INDEX(R4:R120,i),batt,INDEX(FILTER(Odometer!D2:D,Odometer!C2:C<>""),i),packRaw,INDEX(FILTER(Odometer!H2:H,Odometer!C2:C<>""),i),pack,IF(ISNUMBER(packRaw),packRaw,B16),billed,SUMIFS(Sessions!F2:F,Sessions!D2:D,">="&MIN(Odometer!B2:B),Sessions!D2:D,"<="&dt),delta,IF(OR(NOT(ISNUMBER(B33)),NOT(ISNUMBER(batt)),NOT(ISNUMBER(pack))),0,(IF(B33>1,B33/100,B33)-IF(batt>1,batt/100,batt))*pack),energy,billed+delta,IF(OR(NOT(ISNUMBER(dist)),dist<=0,energy<=0,NOT(ISNUMBER(pack)),pack<=0),1/0,pack/(energy/dist))),1/0)))),IFERROR(1/0)))'
   );
   sheet.getRange('AT4').setFormula(
     '=IFERROR(BYROW(AU4:AU120,LAMBDA(rng,IF(NOT(ISNUMBER(rng)),IFERROR(1/0),rng*B12/100))),IFERROR(1/0))'
@@ -338,8 +340,33 @@ function writeMetricsFormulas_(sheet) {
 
 function odometerTimestampExpr_(cell) {
   return 'IF(' + cell + '="","",IF(ISNUMBER(' + cell + '),' + cell +
-    ',IFERROR(DATEVALUE(LEFT(' + cell + ',10))+TIMEVALUE(MID(SUBSTITUTE(SUBSTITUTE(' + cell +
-    ',"T"," "),"Z",""),12,8)),"")))';
+    ',IFERROR(DATEVALUE(LEFT(' + cell + ',10))+IFERROR(TIMEVALUE(MID(SUBSTITUTE(SUBSTITUTE(' + cell +
+    ',"T"," "),"Z",""),12,8)),0),IFERROR(DATEVALUE(' + cell + '),""))))';
+}
+
+function odometerParsedTimestampExpr_(tsCell, dateCell) {
+  return 'IF(AND(LEN(' + tsCell + '&"")=0,LEN(' + dateCell + '&"")=0),"",' +
+    'IF(LEN(' + tsCell + '&"")=0,' + odometerTimestampExpr_(dateCell) + ',' +
+    odometerTimestampExpr_(tsCell) + '))';
+}
+
+function odometerParsedTimesFormula_() {
+  return 'MAP(Odometer!A2:A,Odometer!B2:B,LAMBDA(ts,dt,' +
+    odometerParsedTimestampExpr_('ts', 'dt') + '))';
+}
+
+function odometerChronologicalValueFormula_(fieldA1, latest) {
+  var times = odometerParsedTimesFormula_();
+  var order = latest ? 'FALSE' : 'TRUE';
+  return 'INDEX(SORT(FILTER(HSTACK(' + times + ',' + fieldA1 + '),' +
+    fieldA1 + '<>"",' + times + '<>""),1,' + order + '),1,2)';
+}
+
+function odometerChronologicalBatteryFormula_(latest) {
+  var times = odometerParsedTimesFormula_();
+  var order = latest ? 'FALSE' : 'TRUE';
+  return 'INDEX(SORT(FILTER(HSTACK(' + times + ',Odometer!D2:D),Odometer!C2:C<>"",Odometer!D2:D<>"",' +
+    times + '<>""),1,' + order + '),1,2)';
 }
 
 function parkedDrainPairFormula_(kind) {
@@ -351,8 +378,8 @@ function parkedDrainPairFormula_(kind) {
     'km2,INDEX(Odometer!C:C,i+2),' +
     'b1,INDEX(Odometer!D:D,i+1),' +
     'b2,INDEX(Odometer!D:D,i+2),' +
-    't1,' + odometerTimestampExpr_('ts1') + ',' +
-    't2,' + odometerTimestampExpr_('ts2') + ',' +
+    't1,IF(LEN(ts1&"")=0,' + odometerTimestampExpr_('INDEX(Odometer!B:B,i+1)') + ',' + odometerTimestampExpr_('ts1') + '),' +
+    't2,IF(LEN(ts2&"")=0,' + odometerTimestampExpr_('INDEX(Odometer!B:B,i+2)') + ',' + odometerTimestampExpr_('ts2') + '),' +
     'p1,IF(LEN(b1&"")=0, "", IF(b1>1, b1, b1*100)),' +
     'p2,IF(LEN(b2&"")=0, "", IF(b2>1, b2, b2*100)),' +
     'IF(OR(ts1="",ts2="",LEN(km1&"")=0,LEN(km2&"")=0,t1="",t2="",p1="",p2="",ROUND(km1,1)<>ROUND(km2,1),p2>=p1,t2<=t1),IFERROR(1/0),' +
@@ -484,7 +511,7 @@ function sessionToRow_(session) {
 
 function odometerToRow_(snapshot) {
   return [
-    snapshot.timestamp || '',
+    normalizeOdometerTimestamp(snapshot.timestamp || snapshot.date || '') || '',
     snapshot.date || '',
     snapshot.odometerKm === null || snapshot.odometerKm === undefined ? '' : snapshot.odometerKm,
     snapshot.batteryPct === null || snapshot.batteryPct === undefined ? '' : snapshot.batteryPct,
@@ -530,23 +557,7 @@ function readLatestOdometerRow_(sheet) {
   var last = sheet.getLastRow();
   if (last < 2) return null;
   var values = sheet.getRange(2, 1, last - 1, ODOMETER_HEADERS.length).getValues();
-  var latest = null;
-  var latestTime = -1;
-  values.forEach(function (row) {
-    var stamp = parseDateTime(row[0]) || parseDateTime(row[1]);
-    var time = stamp ? stamp.getTime() : -1;
-    if (!latest || time >= latestTime) {
-      latestTime = time;
-      latest = {
-        timestamp: row[0],
-        date: row[1],
-        odometerKm: row[2],
-        batteryPct: row[3],
-        source: row[9]
-      };
-    }
-  });
-  return latest;
+  return latestOdometerSnapshotFromRows(values);
 }
 
 /**
@@ -563,7 +574,7 @@ function appendNewOdometerSnapshots(ss, snapshots) {
   if (last >= 2) {
     var values = sheet.getRange(2, 1, last - 1, 3).getValues();
     existingKeys = values.map(function (row) {
-      return odometerDedupeKey({ timestamp: row[0], odometerKm: row[2] });
+      return odometerDedupeKey(row);
     });
   }
   var fresh = filterNewOdometerSnapshots(snapshots, existingKeys);
@@ -571,10 +582,41 @@ function appendNewOdometerSnapshots(ss, snapshots) {
   if (!fresh.length) return 0;
   var start = Math.max(sheet.getLastRow() + 1, 2);
   sheet.getRange(start, 1, fresh.length, ODOMETER_HEADERS.length).setValues(fresh.map(odometerToRow_));
-  if (sheet.getLastRow() >= 3) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, ODOMETER_HEADERS.length).sort({ column: 1, ascending: true });
-  }
+  sortOdometerSheet_(sheet);
   return fresh.length;
+}
+
+/**
+ * Rewrite parseable Odometer timestamps as ISO UTC and sort rows by that instant.
+ * Battery % values are left unchanged so 0..1 and 0..100 readings both survive.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ */
+function normalizeAndSortOdometerSheet_(sheet) {
+  if (!sheet) return;
+  var last = sheet.getLastRow();
+  if (last < 2) return;
+  var range = sheet.getRange(2, 1, last - 1, ODOMETER_HEADERS.length);
+  var values = range.getValues();
+  values.forEach(function (row) {
+    if (row[0] !== '' && row[0] !== null && row[0] !== undefined) {
+      var normalized = normalizeOdometerTimestamp(row[0]);
+      if (normalized) row[0] = normalized;
+      return;
+    }
+    if (row[1] !== '' && row[1] !== null && row[1] !== undefined) {
+      var fromDate = normalizeOdometerTimestamp(row[1]);
+      if (fromDate) row[0] = fromDate;
+    }
+  });
+  range.setValues(sortOdometerSnapshotsChronologically(values));
+}
+
+function sortOdometerSheet_(sheet) {
+  if (!sheet) return;
+  var last = sheet.getLastRow();
+  if (last < 3) return;
+  var range = sheet.getRange(2, 1, last - 1, ODOMETER_HEADERS.length);
+  range.setValues(sortOdometerSnapshotsChronologically(range.getValues()));
 }
 
 /**
@@ -597,6 +639,7 @@ function dedupeOdometerRows() {
       sheet.getRange(2, 1, plan.kept.length, ODOMETER_HEADERS.length).setValues(plan.kept);
     }
   }
+  if (sheet) sortOdometerSheet_(sheet);
   if (typeof renderDashboard === 'function') {
     renderDashboard(ss);
   }
