@@ -232,6 +232,19 @@ function parseDateTime(value) {
 }
 
 /**
+ * Store a timestamp as an ISO UTC string when it can be parsed.
+ * Date objects, ISO strings, and Sheets 'yyyy-MM-dd HH:mm' text all become
+ * the same canonical form. Unparseable values are returned unchanged.
+ * @param {*} value
+ * @return {string|*}
+ */
+function normalizeOdometerTimestamp(value) {
+  if (value === null || value === undefined || value === '') return '';
+  var parsed = parseDateTime(value);
+  return parsed ? parsed.toISOString() : value;
+}
+
+/**
  * Resolve the IANA timezone used for Session and Odometer Date columns.
  * An explicit value wins; otherwise TIMEZONE / spreadsheet / script timezone.
  * @param {string=} tz
@@ -371,6 +384,7 @@ if (typeof module !== 'undefined' && module.exports) {
     stableHash: stableHash,
     htmlToText: htmlToText,
     parseDateTime: parseDateTime,
+    normalizeOdometerTimestamp: normalizeOdometerTimestamp,
     resolveTimeZone: resolveTimeZone,
     toIsoDate: toIsoDate,
     durationMinutes: durationMinutes,

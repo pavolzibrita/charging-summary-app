@@ -246,21 +246,15 @@ function readLatestOdometerSnapshot_(ss) {
   var last = sheet.getLastRow();
   if (last < 2) return null;
   var values = sheet.getRange(2, 1, last - 1, 4).getValues();
-  var latest = null;
-  var latestTime = -1;
-  values.forEach(function (row) {
-    var stamp = parseDateTime(row[0]);
-    var time = stamp ? stamp.getTime() : -1;
-    if (!latest || time >= latestTime) {
-      latestTime = time;
-      latest = {
-        timestamp: stamp ? stamp.toISOString() : row[0],
-        odometerKm: toNumber(row[2]),
-        batteryPct: toNumber(row[3])
-      };
-    }
-  });
-  return latest;
+  var latest = typeof latestOdometerSnapshotFromRows === 'function'
+    ? latestOdometerSnapshotFromRows(values)
+    : null;
+  if (!latest) return null;
+  return {
+    timestamp: latest.timestamp,
+    odometerKm: toNumber(latest.odometerKm),
+    batteryPct: toNumber(latest.batteryPct)
+  };
 }
 
 /**

@@ -120,7 +120,10 @@ describe('Metrics and Dashboard layout', () => {
   it('adds battery-adjusted real-world efficiency, range, and BYROW snapshot series', () => {
     const sheet = readSrc('sheet.js');
     const dashboard = readSrc('dashboard.js');
-    assert.match(sheet, /INDEX\(SORT\(FILTER\(Odometer!B2:D,Odometer!C2:C<>""\),1,TRUE\),1,3\)/);
+    assert.match(sheet, /odometerChronologicalBatteryFormula_\(false\)/);
+    assert.match(sheet, /odometerChronologicalBatteryFormula_\(true\)/);
+    assert.match(sheet, /MAP\(Odometer!A2:A,Odometer!B2:B,LAMBDA\(ts,dt,/);
+    assert.doesNotMatch(sheet, /SORT\(FILTER\(Odometer!B2:D,Odometer!C2:C<>""\),1,FALSE\)/);
     assert.match(sheet, /Net Battery Delta \(kWh\)/);
     assert.match(sheet, /IF\(B33>1,B33\/100,B33\)/);
     assert.match(sheet, /IF\(B34>1,B34\/100,B34\)/);
@@ -133,7 +136,8 @@ describe('Metrics and Dashboard layout', () => {
     assert.match(sheet, /Real-World Efficiency \(kWh\/100 km\)/);
     assert.match(sheet, /Real-World Range at 100% \(km\)/);
     assert.match(sheet, /Real-World Range at Target \(km\)/);
-    assert.match(sheet, /BYROW\(P4:P120,LAMBDA\(dt,IF\(dt="",IFERROR\(1\/0\),IFERROR\(LET\(idx,MATCH\(dt,P4:P120,0\)/);
+    assert.match(sheet, /BYROW\(SEQUENCE\(117\),LAMBDA\(i,IF\(INDEX\(P4:P120,i\)="",IFERROR\(1\/0\),IFERROR\(LET\(dt,INDEX\(P4:P120,i\)/);
+    assert.doesNotMatch(sheet, /MATCH\(dt,P4:P120,0\)/);
     assert.match(sheet, /SUMIFS\(Sessions!F2:F,Sessions!D2:D,">="&MIN\(Odometer!B2:B\),Sessions!D2:D,"<="&dt\)/);
     assert.match(sheet, /BYROW\(AU4:AU120,LAMBDA\(rng,IF\(NOT\(ISNUMBER\(rng\)\),IFERROR\(1\/0\),rng\*B12\/100\)\)\)/);
     assert.match(dashboard, /chartRangeA1_\('AT', 'AT', odometerLast\)/);

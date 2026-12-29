@@ -82,4 +82,11 @@ describe('local timezone dates', () => {
     const sheetSecond = util.parseDateTime('2026-12-28 11:11:00');
     assert.equal(sheetSecond.toISOString(), '2026-12-28T16:11:00.000Z');
   });
+
+  it('normalizes Date objects and ISO timestamps to the same UTC instant', () => {
+    const instant = new Date('2026-12-28T21:35:29.117Z');
+    assert.equal(util.normalizeOdometerTimestamp(instant), '2026-12-28T21:35:29.117Z');
+    assert.equal(util.normalizeOdometerTimestamp('2026-12-28T21:35:29.117Z'), '2026-12-28T21:35:29.117Z');
+    assert.equal(util.normalizeOdometerTimestamp('2026-12-28 16:35:29'), '2026-12-28T21:35:29.000Z');
+  });
 });
