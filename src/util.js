@@ -102,16 +102,132 @@ function htmlToText(html) {
 }
 
 /**
- * Parse an ISO-like timestamp into a Date, or null.
- * @param {string|Date} value
+ * True for Date objects, including Apps Script / Sheets values that expose getTime().
+ * @param {*} value
+ * @return {boolean}
+ */
+function isDateLike_(value) {
+  if (!value || typeof value !== 'object') return false;
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    return typeof value.getTime === 'function';
+  }
+  return typeof value.getTime === 'function' && typeof value.getFullYear === 'function';
+}
+
+/**
+ * Read calendar parts of an instant in an IANA timezone.
+ * @param {Date} date
+ * @param {string} timeZone
+ * @return {{year: number, month: number, day: number, hour: number, minute: number, second: number}|null}
+ */
+function zonedDateTimeParts_(date, timeZone) {
+  try {
+    var parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(date);
+    var map = {};
+    for (var i = 0; i < parts.length; i++) {
+      map[parts[i].type] = parts[i].value;
+    }
+    var hour = Number(map.hour);
+    if (hour === 24) hour = 0;
+    return {
+      year: Number(map.year),
+      month: Number(map.month),
+      day: Number(map.day),
+      hour: hour,
+      minute: Number(map.minute),
+      second: Number(map.second)
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Offset of timeZone from UTC at the given instant, in milliseconds.
+ * @param {Date} date
+ * @param {string} timeZone
+ * @return {number|null}
+ */
+function timeZoneOffsetMs_(date, timeZone) {
+  var parts = zonedDateTimeParts_(date, timeZone);
+  if (!parts) return null;
+  var asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return asUtc - date.getTime();
+}
+
+/**
+ * Convert a wall-clock time in timeZone into a Date instant.
+ * @param {number} year
+ * @param {number} month
+ * @param {number} day
+ * @param {number} hour
+ * @param {number} minute
+ * @param {number} second
+ * @param {string} timeZone
+ * @return {Date|null}
+ */
+function zonedWallTimeToDate_(year, month, day, hour, minute, second, timeZone) {
+  var utcGuess = Date.UTC(year, month - 1, day, hour, minute, second || 0);
+  var offset = timeZoneOffsetMs_(new Date(utcGuess), timeZone);
+  if (offset === null) {
+    var local = new Date(year, month - 1, day, hour, minute, second || 0);
+    return isNaN(local.getTime()) ? null : local;
+  }
+  var instant = utcGuess - offset;
+  var offset2 = timeZoneOffsetMs_(new Date(instant), timeZone);
+  if (offset2 !== null && offset2 !== offset) instant = utcGuess - offset2;
+  var date = new Date(instant);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Parse Sheets display text such as 'yyyy-MM-dd HH:mm' in the configured timezone.
+ * ISO strings with Z or an offset are left to the Date parser.
+ * @param {string} text
+ * @return {Date|null}
+ */
+function parseSheetDateTime_(text) {
+  var match = String(text || '').trim().match(
+    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/
+  );
+  if (!match) return null;
+  return zonedWallTimeToDate_(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6] || 0),
+    resolveTimeZone()
+  );
+}
+
+/**
+ * Parse a timestamp from a Date, ISO string, or Sheets 'yyyy-MM-dd HH:mm' text.
+ * @param {string|Date|*} value
  * @return {Date|null}
  */
 function parseDateTime(value) {
-  if (!value) return null;
-  if (Object.prototype.toString.call(value) === '[object Date]') {
-    return isNaN(value.getTime()) ? null : value;
+  if (value === null || value === undefined || value === '') return null;
+  if (isDateLike_(value)) {
+    var time = value.getTime();
+    if (isNaN(time)) return null;
+    return Object.prototype.toString.call(value) === '[object Date]' ? value : new Date(time);
   }
-  var date = new Date(String(value));
+  var text = String(value).trim();
+  if (!text) return null;
+  var sheetDate = parseSheetDateTime_(text);
+  if (sheetDate) return sheetDate;
+  var date = new Date(text);
   return isNaN(date.getTime()) ? null : date;
 }
 
