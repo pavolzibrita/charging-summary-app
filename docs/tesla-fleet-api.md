@@ -78,7 +78,7 @@ Cloudflare Pages, Netlify, S3 + CloudFront, or a personal domain all work, as lo
 1. Open [developer.tesla.com](https://developer.tesla.com) and create an application.
 2. Use a unique application name. Tesla can reject names that already exist.
 3. Set **Allowed Origin(s)** to your domain, for example `https://YOUR_GITHUB_USERNAME.github.io`.
-4. Set **Allowed Redirect URI(s)** to a callback you control, for example `https://YOUR_GITHUB_USERNAME.github.io/callback`. The callback page can be a static HTML file; you only need to copy the `code` query parameter after login.
+4. Set **Allowed Redirect URI(s)** to the Charging Summary web app URL after you deploy it (see section 6). The URI must match exactly, including the trailing path.
 5. Request these scopes:
    - `openid`
    - `offline_access` (required for a refresh token)
@@ -130,47 +130,25 @@ curl --request GET \
 
 The response should include the public key you hosted.
 
-## 6. Run the OAuth2 authorization flow
+## 6. Deploy the reconnect web app and authorize Tesla
 
-Charging Summary runs unattended, so it needs a **refresh token** from the authorization-code flow.
+Charging Summary runs unattended, so it needs a **refresh token** from the authorization-code flow. The script includes an owner-only web app that performs that flow and stores the tokens in Script Properties.
 
-### 6.1 Send the browser to Tesla
+1. Push the latest code with `clasp push`.
+2. In the Apps Script editor open **Deploy → New deployment**.
+3. Choose type **Web app**.
+4. Set **Execute as** to **Me** and **Who has access** to **Only myself**.
+5. Deploy, approve the requested permissions, and copy the web app URL.
+6. Add that exact URL as an **Allowed Redirect URI** on the Tesla developer application.
+7. Optional: store the same URL in Script Property `TESLA_REDIRECT_URI`.
+8. Open the spreadsheet menu **Charging Summary → Reconnect Tesla**, or open the web app URL with `?action=connect`.
+9. Click **Connect Tesla**, sign in, and approve the scopes.
 
-Replace the placeholders and open this URL:
+The callback verifies `state`, exchanges the code, stores the access token, refresh token, and expiry, and writes an INFO `tesla_connected` row to `Logs`. Tokens are never rendered on the page.
 
-```text
-https://auth.tesla.com/oauth2/v3/authorize?client_id=YOUR_TESLA_CLIENT_ID&locale=en-US&prompt=login&redirect_uri=https://YOUR_GITHUB_USERNAME.github.io/callback&response_type=code&scope=openid%20offline_access%20vehicle_device_data%20vehicle_charging_cmds&state=CHANGE_ME_RANDOM_STRING
-```
+Tesla refresh tokens rotate and are single-use. Each tool must complete its own authorization. Never copy `TESLA_REFRESH_TOKEN` from TeslaMate, another script, or a password manager entry that another client still uses.
 
-Sign in and approve the requested scopes.
-
-### 6.2 Copy the authorization code
-
-Tesla redirects to:
-
-```text
-https://YOUR_GITHUB_USERNAME.github.io/callback?code=AUTHORIZATION_CODE&state=CHANGE_ME_RANDOM_STRING
-```
-
-Copy `AUTHORIZATION_CODE`. It expires quickly.
-
-### 6.3 Exchange the code for tokens
-
-Use the Fleet API audience for the account home region. If you are unsure, try NA first, then EU.
-
-```bash
-curl --request POST \
-  --header 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'grant_type=authorization_code' \
-  --data-urlencode 'client_id=YOUR_TESLA_CLIENT_ID' \
-  --data-urlencode 'client_secret=YOUR_TESLA_CLIENT_SECRET' \
-  --data-urlencode 'code=AUTHORIZATION_CODE' \
-  --data-urlencode 'audience=https://fleet-api.prd.na.vn.cloud.tesla.com' \
-  --data-urlencode 'redirect_uri=https://YOUR_GITHUB_USERNAME.github.io/callback' \
-  'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token'
-```
-
-Save `refresh_token`. Tesla refresh tokens are single-use: every successful refresh returns a new refresh token. Charging Summary writes the rotated value back to Script Properties immediately.
+After the first successful connect, Charging Summary caches the access token and refreshes only when the token is within five minutes of expiry. Overlapping hourly and 6-hour triggers take a script lock so they cannot rotate the same refresh token twice.
 
 ## 7. Store values in Apps Script Script Properties
 
@@ -181,7 +159,8 @@ In the Apps Script editor: **Project Settings → Script Properties**.
 | `TESLA_ENABLED` | `true` |
 | `TESLA_CLIENT_ID` | `YOUR_TESLA_CLIENT_ID` |
 | `TESLA_CLIENT_SECRET` | `YOUR_TESLA_CLIENT_SECRET` |
-| `TESLA_REFRESH_TOKEN` | `YOUR_TESLA_REFRESH_TOKEN` |
+| `TESLA_REFRESH_TOKEN` | Filled by the reconnect web app. Do not copy a token from another tool |
+| `TESLA_REDIRECT_URI` | Optional deployed web app URL |
 | `TESLA_REGION` | `auto` |
 | `TESLA_VIN` | optional; leave empty to use the first vehicle on the account |
 | `TESLA_ALLOW_WAKE` | `false` (legacy alias) |
@@ -204,7 +183,7 @@ If the vehicle is asleep, the hourly sync does not wake it while the latest odom
 
 | Symptom | What to check |
 | --- | --- |
-| `Tesla token refresh failed` | Refresh token expired, was rotated by another tool, or the Tesla password was reset. Repeat the OAuth flow. |
+| `Tesla needs reconnecting` | Refresh token expired, was rotated by another tool, or the Tesla password was reset. Open **Charging Summary → Reconnect Tesla** or the Dashboard reconnect link. Do not paste a refresh token from another app. |
 | Empty charging history | Register the partner domain in the account home region. Set `TESLA_REGION=auto`. |
 | Vehicle list is empty | Confirm `vehicle_device_data` was granted and the partner account is registered. |
 | Odometer never updates | The car may be asleep and the latest reading may still be fresh. Check the `Logs` tab for `wake_up` rows, wait until the car is online, or lower `TESLA_WAKE_STALE_HOURS`. |

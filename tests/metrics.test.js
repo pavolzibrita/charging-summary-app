@@ -229,6 +229,6 @@ describe('configuration', () => {
     });
     assert.equal(invalid.ok, false);
     assert.ok(invalid.errors.some((msg) => msg.includes('TESLA_CLIENT_ID')));
-    assert.ok(invalid.errors.some((msg) => msg.includes('TESLA_REFRESH_TOKEN')));
+    assert.ok(invalid.warnings.some((msg) => msg.includes('TESLA_REFRESH_TOKEN')));
   });
 });

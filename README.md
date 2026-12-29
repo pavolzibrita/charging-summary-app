@@ -12,14 +12,15 @@ This repository is public. It contains **no** personal data, tokens, VINs, or sp
 
 The image above is a static snapshot of the live `Dashboard` tab, filled with **synthetic sample data only**. Open [`examples/dashboard-preview.html`](examples/dashboard-preview.html) in any browser to see a full-fidelity mockup of the same layout: KPI cards, all seven charts, month-over-month comparison, session averages, the monthly summary, and top stations. The HTML file is self-contained and works offline. If GitHub Pages is enabled for this repository, the same file can be served as a static page.
 
-`setupSheet()` builds the entire Sheet template from a blank Google Sheet. You do not copy tabs, headers, formulas, or charts by hand. After setup, the workbook has four tabs:
+`setupSheet()` builds the entire Sheet template from a blank Google Sheet. You do not copy tabs, headers, formulas, or charts by hand. After setup, the workbook has five tabs:
 
 | Tab | Role |
 | --- | --- |
-| `Dashboard` | First tab. Web-style summary with KPI cards, charts, and tables. |
+| `Dashboard` | First tab. Web-style summary with KPI cards, charts, tables, and Tesla connection status. |
 | `Sessions` | One row per charging session: energy, cost, station name, and provider. |
 | `Odometer` | Timestamped odometer, battery %, charge limit, rated range, and usable pack snapshots. |
 | `Metrics` | Formula tables that feed the Dashboard cards, charts, and station totals. |
+| `Logs` | Wake attempts, warnings, errors, Tesla reconnect events, and migration summaries. |
 
 The Dashboard sections are:
 
@@ -64,6 +65,7 @@ Providers implement a small interface (`id`, `name`, `syncSessions(ctx)`, option
 ```text
 appsscript.json          Apps Script manifest and OAuth scopes
 src/config.js            Script Property configuration
+src/auth.js              Tesla token cache, locked refresh, and reconnect web app
 src/providers/           ChargeHub, Tesla, and the provider registry
 src/sheet.js             Tab setup, append-only writers, Metrics formulas
 src/logs.js              Logs tab helpers, wake decisions, and retention
@@ -135,8 +137,9 @@ In the Apps Script editor open **Project Settings → Script Properties**.
 | `CHARGEHUB_PROCESSED_LABEL` | No | `ChargingSummary/Processed` |
 | `TESLA_ENABLED` | No | `false` until Fleet API is configured |
 | `TESLA_CLIENT_ID` | If Tesla is enabled | From the Tesla developer app |
-| `TESLA_CLIENT_SECRET` | Recommended | From the Tesla developer app |
-| `TESLA_REFRESH_TOKEN` | If Tesla is enabled | From the OAuth flow |
+| `TESLA_CLIENT_SECRET` | If Tesla is enabled | From the Tesla developer app. Required for the built-in reconnect flow |
+| `TESLA_REFRESH_TOKEN` | After Tesla is connected | Written by the reconnect web app. Do not copy this value from another tool |
+| `TESLA_REDIRECT_URI` | No | Deployed web app URL. Used when `ScriptApp.getService().getUrl()` is empty |
 | `TESLA_REGION` | No | `auto`, `na`, or `eu` |
 | `TESLA_VIN` | No | Leave empty to use the first vehicle |
 | `TESLA_ALLOW_WAKE` | No | Legacy alias for `TESLA_WAKE_FOR_ODOMETER` |
@@ -145,12 +148,25 @@ In the Apps Script editor open **Project Settings → Script Properties**.
 | `DEFAULT_USABLE_PACK_KWH` | No | Fallback pack size if telemetry has no counters yet |
 | `TARGET_CHARGE_LIMIT_PCT` | No | `80` |
 
-Tesla onboarding is documented in [docs/tesla-fleet-api.md](docs/tesla-fleet-api.md): generate the EC `prime256v1` key pair, host `.well-known/appspecific/com.tesla.3p.public-key.pem`, create the developer app, register the partner domain in NA and/or EU, complete OAuth, and store the refresh token.
+Tesla onboarding is documented in [docs/tesla-fleet-api.md](docs/tesla-fleet-api.md): generate the EC `prime256v1` key pair, host `.well-known/appspecific/com.tesla.3p.public-key.pem`, create the developer app, register the partner domain in NA and/or EU, deploy the reconnect web app, and authorize Tesla once.
+
+### Connecting Tesla Fleet API
+
+Charging Summary keeps Tesla authentication unattended after a one-time owner setup:
+
+1. Push the code, then in the Apps Script editor choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Only myself**. Copy the web app URL.
+2. In the Tesla developer portal app, add that exact web app URL as an **Allowed Redirect URI**. If the script cannot read the deployed URL automatically, store it in Script Property `TESLA_REDIRECT_URI`.
+3. Open the spreadsheet and choose **Charging Summary → Reconnect Tesla**, or open the web app URL. Click **Connect Tesla**, sign in, and approve the requested scopes.
+4. The callback stores the refresh token and a cached access token in Script Properties. Later runs reuse the access token until five minutes before expiry and refresh only when needed.
+
+Each consumer must complete its own Tesla authorization. Never copy a refresh token between Charging Summary, TeslaMate, a script, or any other tool: Tesla refresh tokens rotate, and using one copy invalidates the other.
+
+If Tesla later rejects the grant, the Dashboard shows a **Reconnect Tesla** link, the script emails the owner at most once per 24 hours, and hourly sync skips Tesla until you reconnect. Do not paste tokens into source files, issues, or screenshots.
 
 ### 5. Authorize and set up the sheet
 
 1. In the Apps Script editor, run `setupSheet()`.
-2. Approve Gmail, Sheets, external request, and trigger permissions.
+2. Approve Gmail, Sheets, external request, mail, and trigger permissions.
 3. Confirm the Sheet now has `Dashboard`, `Sessions`, `Odometer`, `Metrics`, and `Logs`.
 4. Run `syncAll()` once.
 5. Run `installTriggers()` to sync sessions every six hours and odometer every hour.
@@ -166,7 +182,7 @@ To collapse older same-km / same-battery odometer rows, run **Charging Summary �
 ## How to use and share
 
 1. Open the Sheet. The first tab is **Dashboard**.
-2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts. After upgrading an existing sheet, run **Set up sheet**, then **Fix dates and Tesla tax**, then **Remove duplicate odometer rows** if the Odometer tab still has repeated readings.
+2. Use **Charging Summary → Sync all** after a road trip if you do not want to wait for the trigger. **Sync Odometer Now** records a snapshot without pulling receipts. **Reconnect Tesla** shows the owner-only Tesla authorization link. After upgrading an existing sheet, run **Set up sheet**, then **Fix dates and Tesla tax**, then **Remove duplicate odometer rows** if the Odometer tab still has repeated readings.
 3. Share the Sheet with family members who should see costs and range. Give edit access only to people who should run the menu.
 4. Add a baseline odometer so distance and cost-per-km are meaningful:
    - Open the **Odometer** tab.
@@ -206,13 +222,14 @@ The parser accepts plain-text receipts and falls back to HTML. Free `$0` session
 
 ## Tesla notes
 
-- Token refresh writes any rotated `refresh_token` back to Script Properties immediately.
+- Access tokens are cached in Script Properties and reused until five minutes before expiry. Refresh runs under a script lock, re-reads properties inside the lock, and writes any rotated `refresh_token` before the new access token is used.
+- Transient token errors (network, HTTP 429, HTTP 5xx) are retried with a short backoff. A 400/401 `invalid_grant` or `login_required` response sets `TESLA_AUTH_STATUS=needs_reconnect` and stops Tesla calls until the owner reconnects.
 - `TESLA_REGION=auto` queries both NA and EU Fleet API hosts and merges sessions by `sessionId`. An account's home region can differ from the country where the car is driven.
 - History parsing extracts pre-tax charging cost from `netDue`, tax as `totalDue - netDue`, total cost, kWh, duration, site name, session id, and invoice number. `Date` uses the configured timezone, so a 11:30 PM local session stays on that calendar day.
 - Odometer miles are converted to kilometres.
 - Hourly `syncOdometer`, **Sync all**, and **Sync Tesla** call `GET /api/1/vehicles` first. If the car is online, they read `vehicle_data` and append a snapshot only when odometer kilometres differ from the latest stored row (rounded to 0.1 km) or battery % moved by at least 1 percentage point. Exact repeats are skipped even after many hours. The first row on an empty tab is always written.
 - If the car is asleep, it is woken only when `TESLA_WAKE_FOR_ODOMETER=true`, or when `TESLA_WAKE_STALE_HOURS` is greater than 0 and the latest odometer row is missing or at least that many hours old. A 6-hour cooldown prevents a failed wake from retrying every hour.
-- Every `wake_up` attempt is recorded on the `Logs` tab. `Logs` also keeps `WARN` and `ERROR` rows from sync, token refresh, and parse failures, plus the INFO summaries from `migrateDataFixes()` and `dedupeOdometerRows()`. Other INFO lines, including routine Tesla token refresh, go to the Apps Script Logger only. Entries older than 60 days are dropped. Tokens, VINs, and emails are redacted.
+- Every `wake_up` attempt is recorded on the `Logs` tab. `Logs` also keeps `WARN` and `ERROR` rows from sync, token refresh, and parse failures, plus the INFO summaries from `migrateDataFixes()`, `dedupeOdometerRows()`, and a successful Tesla reconnect (`tesla_connected`). Other INFO lines, including routine Tesla token refresh, go to the Apps Script Logger only. Entries older than 60 days are dropped. Tokens, VINs, and emails are redacted.
 
 ## Extending with a new charging network
 
@@ -289,7 +306,7 @@ npm install
 npm test
 ```
 
-Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing (including `netDue` tax splits), local-timezone dates, date/tax migration planners, region merge, deduplication, stale-wake decisions, odometer append and cleanup rules, chronological first/latest odometer snapshots, parked-drain math, Logs retention and sheet filtering, Sheets Date / `yyyy-MM-dd HH:mm` timestamps, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
+Tests cover ChargeHub receipt parsing (taxed, free, HTML, markdown Transaction ID receipts, fallback ids), Tesla history and vehicle-data parsing (including `netDue` tax splits), Tesla token cache reuse, locked refresh, transient retry, reconnect alerts, OAuth state checks, local-timezone dates, date/tax migration planners, region merge, deduplication, stale-wake decisions, odometer append and cleanup rules, chronological first/latest odometer snapshots, parked-drain math, Logs retention and sheet filtering, Sheets Date / `yyyy-MM-dd HH:mm` timestamps, metric math, baseline cost-per-km, battery-adjusted real-world range, monthly summaries, config validation, Metrics layout isolation, and the provider registry.
 
 CI runs the same `npm test` command on every push and pull request.
 

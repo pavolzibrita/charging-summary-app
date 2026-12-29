@@ -28,6 +28,10 @@ var CONFIG_KEYS = [
   'TESLA_CLIENT_ID',
   'TESLA_CLIENT_SECRET',
   'TESLA_REFRESH_TOKEN',
+  'TESLA_ACCESS_TOKEN',
+  'TESLA_ACCESS_TOKEN_EXPIRES_AT',
+  'TESLA_AUTH_STATUS',
+  'TESLA_REDIRECT_URI',
   'TESLA_REGION',
   'TESLA_VIN',
   'TESLA_ALLOW_WAKE',
@@ -68,6 +72,8 @@ function getConfig(override) {
     teslaClientId: raw.TESLA_CLIENT_ID || '',
     teslaClientSecret: raw.TESLA_CLIENT_SECRET || '',
     teslaRefreshToken: raw.TESLA_REFRESH_TOKEN || '',
+    teslaRedirectUri: raw.TESLA_REDIRECT_URI || '',
+    teslaAuthStatus: raw.TESLA_AUTH_STATUS || '',
     teslaRegion: String(raw.TESLA_REGION || CONFIG_DEFAULTS.TESLA_REGION).toLowerCase(),
     teslaVin: raw.TESLA_VIN || '',
     teslaAllowWake: parseBoolean(raw.TESLA_ALLOW_WAKE, false),
@@ -163,7 +169,9 @@ function validateConfig(override) {
 
   if (config.teslaEnabled) {
     if (!config.teslaClientId) errors.push('TESLA_CLIENT_ID is required when TESLA_ENABLED is true.');
-    if (!config.teslaRefreshToken) errors.push('TESLA_REFRESH_TOKEN is required when TESLA_ENABLED is true.');
+    if (!config.teslaRefreshToken) {
+      warnings.push('TESLA_REFRESH_TOKEN is empty. Use Charging Summary → Reconnect Tesla after deploying the web app.');
+    }
     if (['auto', 'na', 'eu'].indexOf(config.teslaRegion) === -1) {
       errors.push('TESLA_REGION must be auto, na, or eu.');
     }

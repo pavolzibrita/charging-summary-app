@@ -81,5 +81,6 @@ describe('Dashboard preview artifacts', () => {
     assert.match(readme, /`Sessions`/);
     assert.match(readme, /`Odometer`/);
     assert.match(readme, /`Metrics`/);
+    assert.match(readme, /`Logs`/);
   });
 });

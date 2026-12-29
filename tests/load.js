@@ -20,6 +20,10 @@ Object.assign(global, config);
 
 const chargehub = loadSrc('providers/chargehub.js');
 const tesla = loadSrc('providers/tesla.js');
+Object.assign(global, tesla);
+
+const auth = loadSrc('auth.js');
+Object.assign(global, auth);
 const registry = loadSrc('providers/registry.js');
 const migrate = loadSrc('migrate.js');
 
@@ -30,6 +34,7 @@ module.exports = {
   config,
   chargehub,
   tesla,
+  auth,
   registry,
   migrate
 };

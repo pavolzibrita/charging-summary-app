@@ -28,7 +28,7 @@ function redactLogText(value) {
   var text = String(value == null ? '' : value);
   text = text.replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, 'Bearer [redacted]');
   text = text.replace(
-    /(refresh_token|access_token|client_secret|TESLA_REFRESH_TOKEN|TESLA_CLIENT_SECRET|TESLA_CLIENT_ID)\s*[:=]\s*\S+/gi,
+    /(refresh_token|access_token|client_secret|TESLA_REFRESH_TOKEN|TESLA_ACCESS_TOKEN|TESLA_CLIENT_SECRET|TESLA_CLIENT_ID)\s*[:=]\s*\S+/gi,
     '$1=[redacted]'
   );
   text = text.replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, '[vin]');
@@ -46,7 +46,7 @@ function shouldWriteLogToSheet(entry) {
   entry = entry || {};
   var event = String(entry.event || '');
   var level = String(entry.level || 'INFO').toUpperCase();
-  if (event === 'wake_up' || event === 'migrate_done' || event === 'odometer_dedupe') return true;
+  if (event === 'wake_up' || event === 'migrate_done' || event === 'odometer_dedupe' || event === 'tesla_connected') return true;
   return level === 'WARN' || level === 'ERROR';
 }
 
