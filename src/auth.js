@@ -21,6 +21,8 @@ var TESLA_AUTH_DEFAULT_EXPIRES_IN = 28800;
 var TESLA_RECONNECT_MESSAGE = 'Tesla needs reconnecting: open the Reconnect Tesla link (Dashboard/email).';
 var TESLA_AUTH_STATUS_NEEDS_RECONNECT = 'needs_reconnect';
 var TESLA_AUTH_STATUS_OK = 'ok';
+var TESLA_FLEET_API_BASE_NA = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
+var TESLA_FLEET_API_BASE_EU = 'https://fleet-api.prd.eu.vn.cloud.tesla.com';
 
 var TESLA_AUTH_RUNTIME_ = null;
 
@@ -165,11 +167,30 @@ function teslaAccessTokenIsFresh_(props, now) {
   return expiresAt - now > TESLA_AUTH_SKEW_MS;
 }
 
+function normalizeTeslaFleetBase_(value) {
+  var text = String(value || '').trim().replace(/\/$/, '');
+  if (text === TESLA_FLEET_API_BASE_NA || text === TESLA_FLEET_API_BASE_EU) return text;
+  return '';
+}
+
 function teslaFleetAudience_(config) {
   config = config || {};
   var region = String(config.teslaRegion || 'auto').toLowerCase();
-  if (region === 'eu') return 'https://fleet-api.prd.eu.vn.cloud.tesla.com';
-  return 'https://fleet-api.prd.na.vn.cloud.tesla.com';
+  if (region === 'eu') return TESLA_FLEET_API_BASE_EU;
+  if (region === 'na') return TESLA_FLEET_API_BASE_NA;
+  var stored = normalizeTeslaFleetBase_(
+    config.teslaFleetApiBase || teslaAuthProps_().TESLA_FLEET_API_BASE
+  );
+  return stored || TESLA_FLEET_API_BASE_NA;
+}
+
+function teslaRefreshAudience_(config) {
+  config = config || {};
+  var region = String(config.teslaRegion || 'auto').toLowerCase();
+  if (region === 'eu' || region === 'na') return teslaFleetAudience_(config);
+  return normalizeTeslaFleetBase_(
+    config.teslaFleetApiBase || teslaAuthProps_().TESLA_FLEET_API_BASE
+  );
 }
 
 function teslaOAuthScopes_(config) {
@@ -227,7 +248,7 @@ function escapeHtml_(value) {
 }
 
 function teslaAuthHtmlPage_(title, bodyHtml) {
-  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' +
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_top"><title>' +
     escapeHtml_(title) +
     '</title><style>body{font-family:Arial,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:32px;}' +
     '.card{max-width:520px;margin:40px auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px;}' +
@@ -477,6 +498,8 @@ function refreshTeslaAccessTokenLocked_(config, options) {
     refresh_token: refreshToken
   };
   if (clientSecret) fields.client_secret = clientSecret;
+  var refreshAudience = teslaRefreshAudience_(config);
+  if (refreshAudience) fields.audience = refreshAudience;
 
   var result;
   try {
@@ -590,6 +613,116 @@ function exchangeTeslaAuthorizationCode_(config, code, redirectUri) {
   return teslaTokenRequest_(fields);
 }
 
+function teslaUsersRegionUrl_(base) {
+  return String(base || '').replace(/\/$/, '') + '/api/1/users/region';
+}
+
+function parseTeslaUsersRegion_(result) {
+  if (!result || result.code < 200 || result.code >= 300 || !result.json) return '';
+  var payload = result.json.response || result.json;
+  return normalizeTeslaFleetBase_(payload && (payload.fleet_api_base_url || payload.fleetApiBaseUrl));
+}
+
+/**
+ * GET /api/1/users/region works on any regional Fleet API host.
+ * @param {string} accessToken
+ * @param {string} preferredBase
+ * @return {string}
+ */
+function fetchTeslaUsersRegion_(accessToken, preferredBase) {
+  var bases = [];
+  var preferred = normalizeTeslaFleetBase_(preferredBase) || TESLA_FLEET_API_BASE_NA;
+  bases.push(preferred);
+  if (preferred !== TESLA_FLEET_API_BASE_NA) bases.push(TESLA_FLEET_API_BASE_NA);
+  if (preferred !== TESLA_FLEET_API_BASE_EU) bases.push(TESLA_FLEET_API_BASE_EU);
+
+  for (var i = 0; i < bases.length; i++) {
+    try {
+      var result = teslaAuthRuntime_().fetch(teslaUsersRegionUrl_(bases[i]), {
+        method: 'get',
+        headers: { Authorization: 'Bearer ' + accessToken }
+      });
+      var resolved = parseTeslaUsersRegion_(result);
+      if (resolved) return resolved;
+    } catch (err) {
+      // Try the other regional host.
+    }
+  }
+  return '';
+}
+
+function refreshTeslaTokensForAudienceLocked_(config, audience) {
+  var props = teslaAuthProps_();
+  var refreshToken = props.TESLA_REFRESH_TOKEN || '';
+  var clientId = (config && config.teslaClientId) || props.TESLA_CLIENT_ID || '';
+  var clientSecret = (config && config.teslaClientSecret) || props.TESLA_CLIENT_SECRET || '';
+  if (!refreshToken || !clientId || !audience) return false;
+
+  var fields = {
+    grant_type: 'refresh_token',
+    client_id: clientId,
+    refresh_token: refreshToken,
+    audience: audience
+  };
+  if (clientSecret) fields.client_secret = clientSecret;
+
+  var result;
+  try {
+    result = teslaTokenRequest_(fields);
+  } catch (err) {
+    return false;
+  }
+  if (result && result.code >= 200 && result.code < 300 && result.json && result.json.access_token) {
+    storeTeslaTokens_(result.json, teslaAuthNow_());
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Store reconnect tokens under the script lock, resolve Fleet API region in auto
+ * mode, and refresh with the correct audience when it differs.
+ * @param {Object} json
+ * @param {Object} config
+ * @param {string} audienceUsed
+ * @return {boolean}
+ */
+function persistTeslaConnectTokensLocked_(json, config, audienceUsed) {
+  return withTeslaAuthLock_(function () {
+    storeTeslaTokens_(json, teslaAuthNow_());
+    clearTeslaReconnectState_();
+
+    var region = String((config && config.teslaRegion) || 'auto').toLowerCase();
+    var resolved = '';
+    if (region === 'na' || region === 'eu') {
+      resolved = teslaFleetAudience_(config);
+    } else {
+      resolved = fetchTeslaUsersRegion_(json.access_token, audienceUsed);
+    }
+    if (resolved) teslaAuthSet_('TESLA_FLEET_API_BASE', resolved);
+
+    if (resolved && audienceUsed && resolved !== audienceUsed) {
+      refreshTeslaTokensForAudienceLocked_(config, resolved);
+    }
+    return true;
+  });
+}
+
+function updateTeslaDashboardStatus_() {
+  try {
+    var ss = teslaAuthRuntime_().spreadsheet();
+    if (!ss || typeof ss.getSheetByName !== 'function') return;
+    var sheet = ss.getSheetByName(typeof SHEET_DASHBOARD !== 'undefined' ? SHEET_DASHBOARD : 'Dashboard');
+    if (!sheet) return;
+    var config = typeof getConfig === 'function' ? getConfig(teslaAuthProps_()) : {};
+    if (typeof paintTeslaConnectionStatus_ === 'function') {
+      paintTeslaConnectionStatus_(sheet, config);
+    }
+  } catch (err) {
+    // Dashboard may be missing during first-time setup.
+  }
+}
+
 function teslaConnectPage_(config) {
   config = config || (typeof getConfig === 'function' ? getConfig(teslaAuthProps_()) : {});
   if (!config.teslaClientId) {
@@ -611,7 +744,7 @@ function teslaConnectPage_(config) {
     'Connect Tesla',
     '<h1>Connect Tesla</h1>' +
       '<p>Authorize Charging Summary to read Tesla charging history and vehicle data. Tokens stay in Script Properties and are never shown here.</p>' +
-      '<p><a class="button" href="' + escapeHtml_(authorizeUrl) + '">Connect Tesla</a></p>' +
+      '<p><a class="button" href="' + escapeHtml_(authorizeUrl) + '" target="_top">Connect Tesla</a></p>' +
       '<p class="muted">This page is restricted to the script owner.</p>'
   );
 }
@@ -641,6 +774,7 @@ function teslaCallbackPage_(params) {
   }
 
   var redirectUri = teslaRedirectUri_(config);
+  var audienceUsed = teslaFleetAudience_(config);
   var result;
   try {
     result = exchangeTeslaAuthorizationCode_(config, params.code, redirectUri);
@@ -658,14 +792,21 @@ function teslaCallbackPage_(params) {
     );
   }
 
-  storeTeslaTokens_(result.json, teslaAuthNow_());
-  clearTeslaReconnectState_();
+  try {
+    persistTeslaConnectTokensLocked_(result.json, config, audienceUsed);
+  } catch (err) {
+    return teslaAuthHtmlPage_(
+      'Tesla connection failed',
+      '<h1>Tesla connection failed</h1><p>The new tokens could not be stored. Open the Reconnect Tesla link and try again.</p>'
+    );
+  }
   teslaAuthLog_(null, {
     level: 'INFO',
     source: 'tesla',
     event: 'tesla_connected',
     message: 'Tesla account connected. Refresh token stored in Script Properties.'
   });
+  updateTeslaDashboardStatus_();
   return teslaAuthHtmlPage_(
     'Tesla connected',
     '<h1>Tesla connected</h1><p>Charging Summary stored the new tokens in Script Properties. You can close this tab and return to the spreadsheet.</p>'
@@ -727,6 +868,8 @@ if (typeof module !== 'undefined' && module.exports) {
     setTeslaAuthRuntimeForTests: setTeslaAuthRuntimeForTests,
     teslaAccessTokenIsFresh_: teslaAccessTokenIsFresh_,
     teslaFleetAudience_: teslaFleetAudience_,
+    teslaRefreshAudience_: teslaRefreshAudience_,
+    parseTeslaUsersRegion_: parseTeslaUsersRegion_,
     teslaOAuthScopes_: teslaOAuthScopes_,
     teslaConnectionStatus_: teslaConnectionStatus_,
     getTeslaReconnectUrl: getTeslaReconnectUrl,

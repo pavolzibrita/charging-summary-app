@@ -121,6 +121,7 @@ function paintTeslaConnectionStatus_(sheet, config) {
   sheet.getRange('E3').setValue('Tesla').setFontColor(DASHBOARD_MUTED).setBackground(DASHBOARD_PAGE_BG).setFontSize(10);
   var statusCell = sheet.getRange('F3');
   statusCell.setBackground(DASHBOARD_PAGE_BG).setFontWeight('bold');
+  statusCell.clearContent();
   if (!config || !config.teslaEnabled) {
     statusCell.setValue('Off').setFontColor(DASHBOARD_MUTED);
     return;

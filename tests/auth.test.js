@@ -244,9 +244,12 @@ describe('Tesla access token cache and reconnect', () => {
   it('verifies OAuth state before exchanging the authorization code', () => {
     const connect = htmlContent(auth.doGet({ parameter: { action: 'connect' } }));
     assert.match(connect, /Connect Tesla/);
+    assert.match(connect, /<base target="_top">/);
+    assert.match(connect, /target="_top"/);
     assert.match(connect, /https:\/\/auth\.tesla\.com\/oauth2\/v3\/authorize/);
     assert.match(connect, /state-fixed-123/);
     assert.doesNotMatch(connect, /refresh-old/);
+    assert.doesNotMatch(connect, /<form/i);
     assert.equal(runtime.state.cache.tesla_oauth_state, 'state-fixed-123');
 
     runtime.state.fetchImpl = function () {
@@ -280,6 +283,115 @@ describe('Tesla access token cache and reconnect', () => {
     assert.equal(runtime.state.props.TESLA_ACCESS_TOKEN, 'access-connected');
     assert.equal(runtime.state.props.TESLA_AUTH_STATUS, 'ok');
     assert.equal(runtime.state.cache.tesla_oauth_state, undefined);
+    assert.equal(runtime.state.lockWaits, 1);
+    assert.equal(runtime.state.lockHeld, false);
+    assert.equal(runtime.state.props.TESLA_FLEET_API_BASE, 'https://fleet-api.prd.na.vn.cloud.tesla.com');
+  });
+
+  it('honors explicit TESLA_REGION=eu for the authorization-code audience', () => {
+    runtime.state.props.TESLA_REGION = 'eu';
+    runtime.state.cache.tesla_oauth_state = 'state-fixed-123';
+    runtime.state.fetchImpl = function (url, options) {
+      assert.match(String(options.payload || ''), /audience=https%3A%2F%2Ffleet-api\.prd\.eu\.vn\.cloud\.tesla\.com/);
+      return tokenResponse({
+        access_token: 'access-eu',
+        refresh_token: 'refresh-eu'
+      });
+    };
+
+    const success = htmlContent(auth.doGet({
+      parameter: { code: 'AUTH_CODE', state: 'state-fixed-123' }
+    }));
+    assert.match(success, /Tesla connected/);
+    assert.equal(runtime.state.fetches.length, 1);
+    assert.equal(runtime.state.props.TESLA_FLEET_API_BASE, 'https://fleet-api.prd.eu.vn.cloud.tesla.com');
+    assert.equal(auth.teslaFleetAudience_({ teslaRegion: 'eu' }), 'https://fleet-api.prd.eu.vn.cloud.tesla.com');
+    assert.equal(auth.teslaFleetAudience_({ teslaRegion: 'na' }), 'https://fleet-api.prd.na.vn.cloud.tesla.com');
+  });
+
+  it('resolves TESLA_REGION=auto via users/region and refreshes with the EU audience', () => {
+    runtime.state.props.TESLA_REGION = 'auto';
+    runtime.state.cache.tesla_oauth_state = 'state-fixed-123';
+    runtime.state.fetchImpl = function (url, options) {
+      if (String(url).indexOf('/oauth2/v3/token') !== -1) {
+        const payload = String(options.payload || '');
+        if (payload.indexOf('grant_type=authorization_code') !== -1) {
+          assert.match(payload, /audience=https%3A%2F%2Ffleet-api\.prd\.na\.vn\.cloud\.tesla\.com/);
+          return tokenResponse({
+            access_token: 'access-na',
+            refresh_token: 'refresh-na'
+          });
+        }
+        assert.match(payload, /grant_type=refresh_token/);
+        assert.match(payload, /refresh_token=refresh-na/);
+        assert.match(payload, /audience=https%3A%2F%2Ffleet-api\.prd\.eu\.vn\.cloud\.tesla\.com/);
+        return tokenResponse({
+          access_token: 'access-eu',
+          refresh_token: 'refresh-eu'
+        });
+      }
+      assert.match(String(url), /\/api\/1\/users\/region$/);
+      assert.equal(options.headers.Authorization, 'Bearer access-na');
+      return {
+        code: 200,
+        text: '{"response":{"region":"eu","fleet_api_base_url":"https://fleet-api.prd.eu.vn.cloud.tesla.com"}}',
+        json: {
+          response: {
+            region: 'eu',
+            fleet_api_base_url: 'https://fleet-api.prd.eu.vn.cloud.tesla.com'
+          }
+        }
+      };
+    };
+
+    const success = htmlContent(auth.doGet({
+      parameter: { code: 'AUTH_CODE', state: 'state-fixed-123' }
+    }));
+    assert.match(success, /Tesla connected/);
+    assert.equal(runtime.state.fetches.length, 3);
+    assert.equal(runtime.state.props.TESLA_FLEET_API_BASE, 'https://fleet-api.prd.eu.vn.cloud.tesla.com');
+    assert.equal(runtime.state.props.TESLA_REFRESH_TOKEN, 'refresh-eu');
+    assert.equal(runtime.state.props.TESLA_ACCESS_TOKEN, 'access-eu');
+    assert.equal(runtime.state.lockWaits, 1);
+    assert.equal(runtime.state.lockHeld, false);
+    assert.equal(
+      auth.teslaFleetAudience_({ teslaRegion: 'auto' }),
+      'https://fleet-api.prd.eu.vn.cloud.tesla.com'
+    );
+  });
+
+  it('updates the Dashboard Tesla status cell after a successful reconnect', () => {
+    const painted = [];
+    global.paintTeslaConnectionStatus_ = function (sheet, config) {
+      painted.push({ sheet: sheet, enabled: !!(config && config.teslaEnabled) });
+    };
+    runtime.state.props.TESLA_ENABLED = 'true';
+    runtime.spreadsheet = function () {
+      return {
+        getSheetByName: function (name) {
+          return name === 'Dashboard' ? { id: 'dashboard-sheet' } : null;
+        }
+      };
+    };
+    runtime.state.cache.tesla_oauth_state = 'state-fixed-123';
+    runtime.state.fetchImpl = function () {
+      return tokenResponse({
+        access_token: 'access-connected',
+        refresh_token: 'refresh-connected'
+      });
+    };
+
+    try {
+      const success = htmlContent(auth.doGet({
+        parameter: { code: 'AUTH_CODE', state: 'state-fixed-123' }
+      }));
+      assert.match(success, /Tesla connected/);
+      assert.equal(painted.length, 1);
+      assert.equal(painted[0].sheet.id, 'dashboard-sheet');
+      assert.equal(painted[0].enabled, true);
+    } finally {
+      delete global.paintTeslaConnectionStatus_;
+    }
   });
 
   it('treats login_required as a fatal reconnect and 429 as transient', () => {

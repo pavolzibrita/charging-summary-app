@@ -154,10 +154,13 @@ Tesla onboarding is documented in [docs/tesla-fleet-api.md](docs/tesla-fleet-api
 
 Charging Summary keeps Tesla authentication unattended after a one-time owner setup:
 
-1. Push the code, then in the Apps Script editor choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Only myself**. Copy the web app URL.
-2. In the Tesla developer portal app, add that exact web app URL as an **Allowed Redirect URI**. If the script cannot read the deployed URL automatically, store it in Script Property `TESLA_REDIRECT_URI`.
-3. Open the spreadsheet and choose **Charging Summary → Reconnect Tesla**, or open the web app URL. Click **Connect Tesla**, sign in, and approve the requested scopes.
-4. The callback stores the refresh token and a cached access token in Script Properties. Later runs reuse the access token until five minutes before expiry and refresh only when needed.
+1. Push the code with `clasp push`. That updates the editor copy only. A versioned web app keeps serving the last deployed version until you update that same deployment.
+2. First time: in the Apps Script editor choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Only myself**. Copy the web app URL and the deployment ID.
+3. Later code updates: keep the same URL by running `clasp deploy -i YOUR_DEPLOYMENT_ID` (or **Deploy → Manage deployments → Edit → New version**). Do not create a second web app deployment unless you also change the Tesla redirect URI.
+4. In the Tesla developer portal app, add that exact web app URL as an **Allowed Redirect URI**. If the script cannot read the deployed URL automatically, store it in Script Property `TESLA_REDIRECT_URI`.
+5. After the first push of this version, open the Apps Script editor and run any function once so Google can ask for the new **send mail** and **user email** scopes.
+6. Open the spreadsheet and choose **Charging Summary → Reconnect Tesla**, or open the web app URL. Click **Connect Tesla**, sign in, and approve the requested scopes.
+7. The callback stores the refresh token and a cached access token in Script Properties. With `TESLA_REGION=auto`, it then calls `GET /api/1/users/region` and refreshes with the account home-region audience when needed. Later runs reuse the access token until five minutes before expiry and refresh only when needed.
 
 Each consumer must complete its own Tesla authorization. Never copy a refresh token between Charging Summary, TeslaMate, a script, or any other tool: Tesla refresh tokens rotate, and using one copy invalidates the other.
 
@@ -166,7 +169,7 @@ If Tesla later rejects the grant, the Dashboard shows a **Reconnect Tesla** link
 ### 5. Authorize and set up the sheet
 
 1. In the Apps Script editor, run `setupSheet()`.
-2. Approve Gmail, Sheets, external request, mail, and trigger permissions.
+2. Approve Gmail, Sheets, external request, send mail, user email, and trigger permissions.
 3. Confirm the Sheet now has `Dashboard`, `Sessions`, `Odometer`, `Metrics`, and `Logs`.
 4. Run `syncAll()` once.
 5. Run `installTriggers()` to sync sessions every six hours and odometer every hour.
@@ -175,7 +178,7 @@ The first run can take a minute if Gmail has a long receipt history.
 
 ### Upgrading
 
-If this spreadsheet already has synced rows, run **Charging Summary → Set up sheet** once after deploying this version so Metrics formulas and the Dashboard pick up the current calculations. Setup rewrites parseable Odometer timestamps as ISO UTC, sorts those rows by the parsed instant, and refreshes first/latest Metrics such as Latest Battery %, usable pack, rated range, battery degradation, and Parked Drain. Mixed older Sheets date-time values and newer ISO timestamps are both accepted, as are battery readings stored as `0..1` percentages or `0..100` values. Then run **Charging Summary → Fix dates and Tesla tax** (`migrateDataFixes()` in the Apps Script editor does the same). The migration recomputes `Date` from each stored timestamp in the configured timezone, re-fetches Tesla charging history to split pre-tax `Charging Cost` from `Tax`, leaves the manual baseline odometer row unchanged, and writes WARN lines plus one INFO summary row to the `Logs` tab. It does not append or delete rows, and it is safe to run more than once.
+After `clasp push`, update the existing web app deployment with `clasp deploy -i YOUR_DEPLOYMENT_ID` so the reconnect URL stays the same. Then re-authorize the script in the editor if Google prompts for send-mail or user-email access. If this spreadsheet already has synced rows, run **Charging Summary → Set up sheet** once after deploying this version so Metrics formulas and the Dashboard pick up the current calculations. Setup rewrites parseable Odometer timestamps as ISO UTC, sorts those rows by the parsed instant, and refreshes first/latest Metrics such as Latest Battery %, usable pack, rated range, battery degradation, and Parked Drain. Mixed older Sheets date-time values and newer ISO timestamps are both accepted, as are battery readings stored as `0..1` percentages or `0..100` values. Then run **Charging Summary → Fix dates and Tesla tax** (`migrateDataFixes()` in the Apps Script editor does the same). The migration recomputes `Date` from each stored timestamp in the configured timezone, re-fetches Tesla charging history to split pre-tax `Charging Cost` from `Tax`, leaves the manual baseline odometer row unchanged, and writes WARN lines plus one INFO summary row to the `Logs` tab. It does not append or delete rows, and it is safe to run more than once.
 
 To collapse older same-km / same-battery odometer rows, run **Charging Summary → Remove duplicate odometer rows** (`dedupeOdometerRows()` in the Apps Script editor). That cleanup keeps the earliest row of each unchanged run, never deletes a manual baseline row, and writes one INFO `odometer_dedupe` summary to `Logs`. It is safe to run more than once.
 
@@ -224,7 +227,7 @@ The parser accepts plain-text receipts and falls back to HTML. Free `$0` session
 
 - Access tokens are cached in Script Properties and reused until five minutes before expiry. Refresh runs under a script lock, re-reads properties inside the lock, and writes any rotated `refresh_token` before the new access token is used.
 - Transient token errors (network, HTTP 429, HTTP 5xx) are retried with a short backoff. A 400/401 `invalid_grant` or `login_required` response sets `TESLA_AUTH_STATUS=needs_reconnect` and stops Tesla calls until the owner reconnects.
-- `TESLA_REGION=auto` queries both NA and EU Fleet API hosts and merges sessions by `sessionId`. An account's home region can differ from the country where the car is driven.
+- `TESLA_REGION=na` or `eu` pins the Fleet API audience. `TESLA_REGION=auto` resolves the account home region with `GET /api/1/users/region` after reconnect, stores `TESLA_FLEET_API_BASE`, and still queries both NA and EU Fleet API hosts for sessions.
 - History parsing extracts pre-tax charging cost from `netDue`, tax as `totalDue - netDue`, total cost, kWh, duration, site name, session id, and invoice number. `Date` uses the configured timezone, so a 11:30 PM local session stays on that calendar day.
 - Odometer miles are converted to kilometres.
 - Hourly `syncOdometer`, **Sync all**, and **Sync Tesla** call `GET /api/1/vehicles` first. If the car is online, they read `vehicle_data` and append a snapshot only when odometer kilometres differ from the latest stored row (rounded to 0.1 km) or battery % moved by at least 1 percentage point. Exact repeats are skipped even after many hours. The first row on an empty tab is always written.

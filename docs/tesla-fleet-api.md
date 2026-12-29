@@ -134,17 +134,19 @@ The response should include the public key you hosted.
 
 Charging Summary runs unattended, so it needs a **refresh token** from the authorization-code flow. The script includes an owner-only web app that performs that flow and stores the tokens in Script Properties.
 
-1. Push the latest code with `clasp push`.
-2. In the Apps Script editor open **Deploy → New deployment**.
+1. Push the latest code with `clasp push`. This updates the Apps Script editor copy. It does **not** update a versioned web app deployment.
+2. First time: in the Apps Script editor open **Deploy → New deployment**.
 3. Choose type **Web app**.
 4. Set **Execute as** to **Me** and **Who has access** to **Only myself**.
-5. Deploy, approve the requested permissions, and copy the web app URL.
-6. Add that exact URL as an **Allowed Redirect URI** on the Tesla developer application.
-7. Optional: store the same URL in Script Property `TESLA_REDIRECT_URI`.
-8. Open the spreadsheet menu **Charging Summary → Reconnect Tesla**, or open the web app URL with `?action=connect`.
-9. Click **Connect Tesla**, sign in, and approve the scopes.
+5. Deploy, approve the requested permissions, and copy the web app URL and deployment ID.
+6. Later updates: run `clasp deploy -i YOUR_DEPLOYMENT_ID` so the web app URL stays the same. Creating a new deployment changes the URL and breaks the Tesla redirect URI until you update the developer app.
+7. Add that exact URL as an **Allowed Redirect URI** on the Tesla developer application.
+8. Optional: store the same URL in Script Property `TESLA_REDIRECT_URI`.
+9. After this version is pushed, run any function in the Apps Script editor once and approve the new **send mail** and **user email** scopes.
+10. Open the spreadsheet menu **Charging Summary → Reconnect Tesla**, or open the web app URL with `?action=connect`.
+11. Click **Connect Tesla**, sign in, and approve the scopes.
 
-The callback verifies `state`, exchanges the code, stores the access token, refresh token, and expiry, and writes an INFO `tesla_connected` row to `Logs`. Tokens are never rendered on the page.
+The callback verifies `state`, exchanges the code, stores the access token, refresh token, and expiry, and writes an INFO `tesla_connected` row to `Logs`. Tokens are never rendered on the page. `TESLA_REGION=na` or `eu` uses that Fleet API audience. `TESLA_REGION=auto` exchanges with the NA audience first, calls `GET /api/1/users/region`, stores `fleet_api_base_url`, and refreshes with the resolved audience when it differs.
 
 Tesla refresh tokens rotate and are single-use. Each tool must complete its own authorization. Never copy `TESLA_REFRESH_TOKEN` from TeslaMate, another script, or a password manager entry that another client still uses.
 
@@ -172,7 +174,7 @@ Do not put these values in source files, the README, GitHub issues, or screensho
 
 ## 8. First sync
 
-1. Run `setupSheet()` once from the Apps Script editor and approve the requested permissions.
+1. Run `setupSheet()` once from the Apps Script editor and approve the requested permissions, including send mail and user email.
 2. Run `syncTesla()` or `syncAll()`.
 3. Confirm new rows appear on **Sessions** and **Odometer**.
 4. Run `installTriggers()` if you want sessions to refresh every six hours and odometer to refresh every hour.
