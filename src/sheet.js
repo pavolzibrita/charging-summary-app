@@ -171,12 +171,16 @@ function writeMetricsFormulas_(sheet) {
     ['Battery-Adjusted Energy (kWh)', '=B36+B35'],
     ['Real-World Efficiency (kWh/100 km)', '=IF(OR(B5<=0,B37<=0),IFERROR(1/0),B37/B5*100)'],
     ['Real-World Range at 100% (km)', '=IF(OR(B5<=0,B37<=0,NOT(ISNUMBER(B16)),B16<=0),IFERROR(1/0),IFERROR(B16/(B37/B5),IFERROR(1/0)))'],
-    ['Real-World Range at Target (km)', '=IF(OR(NOT(ISNUMBER(B39)),B39<=0),IFERROR(1/0),B39*B12/100)']
+    ['Real-World Range at Target (km)', '=IF(OR(NOT(ISNUMBER(B39)),B39<=0),IFERROR(1/0),B39*B12/100)'],
+    ['Parked Drain (%/day)', '=IF(COUNT(BB4:BB202)=0,"",SUM(BC4:BC202)/(SUM(BB4:BB202)/24))'],
+    ['Parked Drain Rated km/day', '=IF(OR(NOT(ISNUMBER(B41)),NOT(ISNUMBER(B9)),B9<=0),"",B41*B9/100)'],
+    ['Parked Hours Sampled', '=IF(COUNT(BB4:BB202)=0,"",SUM(BB4:BB202))']
   ];
 
   // Rows: B3 spent ... B12 target %, B13 billed efficiency, B14 projected spend, B15 degradation,
   // B16 usable pack, B17-B22 session averages, B23-B32 month comparison,
-  // B33-B40 battery-adjusted real-world efficiency and range.
+  // B33-B40 battery-adjusted real-world efficiency and range,
+  // B41-B43 parked drain from consecutive same-km odometer pairs.
   sheet.getRange(3, 1, kpiLabels.length, 1).setValues(kpiLabels.map(function (row) { return [row[0]]; }));
   sheet.getRange(3, 2, kpiLabels.length, 1).setFormulas(kpiLabels.map(function (row) { return [row[1]]; }));
   sheet.getRange(3, 1, kpiLabels.length, 1).setFontWeight('bold');
@@ -318,9 +322,42 @@ function writeMetricsFormulas_(sheet) {
     '=IFERROR(SORT(ARRAY_CONSTRAIN(SORT(FILTER(HSTACK(X4:X87,Z4:Z87,AA4:AA87,AC4:AC87),X4:X87<>""),1,FALSE),12,4),1,TRUE),)'
   );
 
+  // Parked-drain pair samples. Columns BB-BC reserved.
+  // Consecutive Odometer rows qualify when km is unchanged (0.1 km) and battery % fell.
+  sheet.getRange('BB2').setValue('Parked Drain Pairs');
+  sheet.getRange('BB2').setFontWeight('bold');
+  sheet.getRange('BB3:BC3').setValues([['Parked Hours', 'Battery Drop %']]);
+  sheet.getRange('BB3:BC3').setFontWeight('bold').setBackground('#e2e8f0');
+  sheet.getRange('BB4').setFormula(parkedDrainPairFormula_('hours'));
+  sheet.getRange('BC4').setFormula(parkedDrainPairFormula_('drop'));
+
   applyMetricsNumberFormats_(sheet);
   sheet.setColumnWidth(1, 240);
   sheet.setColumnWidth(2, 140);
+}
+
+function odometerTimestampExpr_(cell) {
+  return 'IF(' + cell + '="","",IF(ISNUMBER(' + cell + '),' + cell +
+    ',IFERROR(DATEVALUE(LEFT(' + cell + ',10))+TIMEVALUE(MID(SUBSTITUTE(SUBSTITUTE(' + cell +
+    ',"T"," "),"Z",""),12,8)),"")))';
+}
+
+function parkedDrainPairFormula_(kind) {
+  var valueExpr = kind === 'drop' ? 'p1-p2' : '(t2-t1)*24';
+  return '=IFERROR(BYROW(SEQUENCE(199),LAMBDA(i,IFERROR(LET(' +
+    'ts1,INDEX(Odometer!A:A,i+1),' +
+    'ts2,INDEX(Odometer!A:A,i+2),' +
+    'km1,INDEX(Odometer!C:C,i+1),' +
+    'km2,INDEX(Odometer!C:C,i+2),' +
+    'b1,INDEX(Odometer!D:D,i+1),' +
+    'b2,INDEX(Odometer!D:D,i+2),' +
+    't1,' + odometerTimestampExpr_('ts1') + ',' +
+    't2,' + odometerTimestampExpr_('ts2') + ',' +
+    'p1,IF(LEN(b1&"")=0, "", IF(b1>1, b1, b1*100)),' +
+    'p2,IF(LEN(b2&"")=0, "", IF(b2>1, b2, b2*100)),' +
+    'IF(OR(ts1="",ts2="",LEN(km1&"")=0,LEN(km2&"")=0,t1="",t2="",p1="",p2="",ROUND(km1,1)<>ROUND(km2,1),p2>=p1,t2<=t1),IFERROR(1/0),' +
+    valueExpr + ')' +
+    '),IFERROR(1/0)))),IFERROR(1/0))';
 }
 
 function writeBoundedRollingAverages_(sheet, sourceCol, destCol, startRow, endRow) {
@@ -366,6 +403,11 @@ function applyMetricsNumberFormats_(sheet) {
   sheet.getRange('B33:B34').setNumberFormat('0.0');
   sheet.getRange('B35:B37').setNumberFormat('0.00');
   sheet.getRange('B38:B40').setNumberFormat('0.00');
+  sheet.getRange('B41').setNumberFormat('0.00');
+  sheet.getRange('B42').setNumberFormat('0.0');
+  sheet.getRange('B43').setNumberFormat('0.0');
+  sheet.getRange('BB4:BB').setNumberFormat('0.00');
+  sheet.getRange('BC4:BC').setNumberFormat('0.00');
 
   sheet.getRange('D4:D').setNumberFormat('yyyy-mm-dd');
   sheet.getRange('E4:E').setNumberFormat('0.00');
@@ -479,13 +521,42 @@ function sortSessionsSheet_(sheet) {
 }
 
 /**
- * Append unseen odometer snapshots.
+ * Latest stored odometer row, including battery %, for append comparisons.
+ * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+ * @return {Object|null}
+ */
+function readLatestOdometerRow_(sheet) {
+  if (!sheet) return null;
+  var last = sheet.getLastRow();
+  if (last < 2) return null;
+  var values = sheet.getRange(2, 1, last - 1, ODOMETER_HEADERS.length).getValues();
+  var latest = null;
+  var latestTime = -1;
+  values.forEach(function (row) {
+    var stamp = parseDateTime(row[0]) || parseDateTime(row[1]);
+    var time = stamp ? stamp.getTime() : -1;
+    if (!latest || time >= latestTime) {
+      latestTime = time;
+      latest = {
+        timestamp: row[0],
+        date: row[1],
+        odometerKm: row[2],
+        batteryPct: row[3],
+        source: row[9]
+      };
+    }
+  });
+  return latest;
+}
+
+/**
+ * Append odometer snapshots only when km or battery % changed versus the latest row.
+ * The first row on an empty tab is always written. Existing rows are never modified.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
  * @param {Array<Object>} snapshots
  * @return {number}
  */
-function appendNewOdometerSnapshots(ss, snapshots, options) {
-  options = options || {};
+function appendNewOdometerSnapshots(ss, snapshots) {
   var sheet = ss.getSheetByName(SHEET_ODOMETER);
   var last = sheet.getLastRow();
   var existingKeys = [];
@@ -496,12 +567,7 @@ function appendNewOdometerSnapshots(ss, snapshots, options) {
     });
   }
   var fresh = filterNewOdometerSnapshots(snapshots, existingKeys);
-  if (options.skipNearDuplicates) {
-    var latest = typeof readLatestOdometerSnapshot_ === 'function'
-      ? readLatestOdometerSnapshot_(ss)
-      : null;
-    fresh = filterNearDuplicateOdometerSnapshots(fresh, latest, options.now || new Date());
-  }
+  fresh = filterUnchangedOdometerSnapshots(fresh, readLatestOdometerRow_(sheet));
   if (!fresh.length) return 0;
   var start = Math.max(sheet.getLastRow() + 1, 2);
   sheet.getRange(start, 1, fresh.length, ODOMETER_HEADERS.length).setValues(fresh.map(odometerToRow_));
@@ -509,6 +575,47 @@ function appendNewOdometerSnapshots(ss, snapshots, options) {
     sheet.getRange(2, 1, sheet.getLastRow() - 1, ODOMETER_HEADERS.length).sort({ column: 1, ascending: true });
   }
   return fresh.length;
+}
+
+/**
+ * Remove exact-repeat odometer rows, keeping the earliest of each run.
+ * Manual baseline rows are never removed. Safe to run more than once.
+ * @return {{removed: number, kept: number}}
+ */
+function dedupeOdometerRows() {
+  var ss = getSpreadsheet();
+  if (typeof ensureSyncSheets_ === 'function') {
+    ensureSyncSheets_(ss);
+  }
+  var sheet = ss.getSheetByName(SHEET_ODOMETER);
+  var last = sheet ? sheet.getLastRow() : 0;
+  var rows = last >= 2 ? sheet.getRange(2, 1, last - 1, ODOMETER_HEADERS.length).getValues() : [];
+  var plan = planOdometerDedupe(rows);
+  if (plan.removed && sheet) {
+    sheet.getRange(2, 1, rows.length, ODOMETER_HEADERS.length).clearContent();
+    if (plan.kept.length) {
+      sheet.getRange(2, 1, plan.kept.length, ODOMETER_HEADERS.length).setValues(plan.kept);
+    }
+  }
+  if (typeof renderDashboard === 'function') {
+    renderDashboard(ss);
+  }
+  var summary = 'Removed ' + plan.removed + ' duplicate odometer rows';
+  if (typeof emitLog_ === 'function') {
+    emitLog_({ spreadsheet: ss }, {
+      level: 'INFO',
+      source: 'sheet',
+      event: 'odometer_dedupe',
+      message: summary
+    });
+  }
+  if (typeof Logger !== 'undefined') Logger.log(summary);
+  try {
+    SpreadsheetApp.getActiveSpreadsheet().toast(summary, 'Charging Summary', 8);
+  } catch (err) {
+    // Editor runs and triggers have no spreadsheet toast.
+  }
+  return { removed: plan.removed, kept: plan.kept.length };
 }
 
 function updateLastSynced_(ss, isoTimestamp) {

@@ -35,13 +35,13 @@ describe('Dashboard chart range sizing', () => {
 
 describe('Dashboard vertical layout', () => {
   it('places charts directly under the KPI cards and tables below the charts', () => {
-    assert.equal(dashboard.DASHBOARD_KPI_LAST_ROW, 15);
-    assert.equal(dashboard.DASHBOARD_CHART_START_ROW, 17);
+    assert.equal(dashboard.DASHBOARD_KPI_LAST_ROW, 19);
+    assert.equal(dashboard.DASHBOARD_CHART_START_ROW, 21);
     assert.ok(dashboard.DASHBOARD_CHART_START_ROW <= dashboard.DASHBOARD_KPI_LAST_ROW + 2);
-    assert.equal(dashboard.dashboardChartEndRow_(), 72);
-    assert.equal(dashboard.dashboardMomTitleRow_(), 74);
+    assert.equal(dashboard.dashboardChartEndRow_(), 76);
+    assert.equal(dashboard.dashboardMomTitleRow_(), 78);
     assert.ok(dashboard.dashboardMomTitleRow_() > dashboard.dashboardChartEndRow_());
-    assert.equal(dashboard.dashboardMonthlyTitleRow_(), 83);
+    assert.equal(dashboard.dashboardMonthlyTitleRow_(), 87);
     assert.ok(dashboard.dashboardMonthlyTitleRow_() > dashboard.dashboardMomTitleRow_());
     assert.ok(dashboard.dashboardPageRowCount_() >= dashboard.dashboardMonthlyTitleRow_() + 13);
   });

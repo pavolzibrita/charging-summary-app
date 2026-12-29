@@ -28,6 +28,8 @@ describe('Logs tab schema and retention', () => {
     const main = readSrc('main.js');
     assert.match(main, /function syncOdometer\(/);
     assert.match(main, /Sync Odometer Now/);
+    assert.match(main, /Remove duplicate odometer rows/);
+    assert.match(main, /dedupeOdometerRows/);
     assert.match(main, /everyHours\(1\)/);
     assert.match(main, /everyHours\(6\)/);
     assert.match(main, /pruneOldLogs_\(ss, LOG_RETENTION_DAYS\)/);
@@ -68,7 +70,7 @@ describe('Logs tab schema and retention', () => {
     assert.equal(kept[1][4], 'recent');
   });
 
-  it('writes wake_up, WARN/ERROR, and migrate_done to the sheet, not routine INFO', () => {
+  it('writes wake_up, WARN/ERROR, migrate_done, and odometer_dedupe to the sheet, not routine INFO', () => {
     assert.equal(logs.shouldWriteLogToSheet({
       level: 'INFO',
       source: 'tesla',
@@ -110,6 +112,12 @@ describe('Logs tab schema and retention', () => {
       source: 'migrate',
       event: 'migrate_done',
       message: 'Migration complete. Session dates updated: 8.'
+    }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'sheet',
+      event: 'odometer_dedupe',
+      message: 'Removed 4 duplicate odometer rows'
     }), true);
 
     const logsSrc = readSrc('logs.js');

@@ -32,6 +32,7 @@ describe('Dashboard preview artifacts', () => {
     assert.match(html, /Tesla Rated Range @ 80%/);
     assert.match(html, /Real-World Range @ 80%/);
     assert.match(html, /Billed Efficiency \(kWh\/100 km\)/);
+    assert.match(html, /Parked Drain \(%\/day\)/);
     assert.match(html, /Weekly Energy Usage \(kWh\)/);
     assert.match(html, /Cost per kWh Over Time \(\$\/kWh\)/);
     assert.match(html, /Cost per km Over Time \(\$\/km\)/);
