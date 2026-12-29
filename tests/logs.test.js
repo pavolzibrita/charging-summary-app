@@ -67,6 +67,55 @@ describe('Logs tab schema and retention', () => {
     assert.equal(kept[0][4], 'exactly 60 days');
     assert.equal(kept[1][4], 'recent');
   });
+
+  it('writes wake_up, WARN/ERROR, and migrate_done to the sheet, not routine INFO', () => {
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'tesla',
+      event: 'token_refresh',
+      message: 'Tesla refresh token rotated and stored in Script Properties.'
+    }), false);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'migrate',
+      event: 'session_date',
+      message: 'Updated Sessions Date from stored Start Time.'
+    }), false);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'tesla',
+      event: 'wake_up',
+      message: 'Stale odometer (>72h)'
+    }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'WARN',
+      source: 'tesla',
+      event: 'wake_up',
+      message: 'Wake failed or timed out'
+    }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'WARN',
+      source: 'migrate',
+      event: 'odometer_date',
+      message: 'Skipped Odometer Date update because Timestamp is missing.'
+    }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'ERROR',
+      source: 'sync',
+      event: 'sync_error',
+      message: 'Configuration error.'
+    }), true);
+    assert.equal(logs.shouldWriteLogToSheet({
+      level: 'INFO',
+      source: 'migrate',
+      event: 'migrate_done',
+      message: 'Migration complete. Session dates updated: 8.'
+    }), true);
+
+    const logsSrc = readSrc('logs.js');
+    assert.match(logsSrc, /shouldWriteLogToSheet/);
+    assert.match(logsSrc, /if \(!shouldWriteLogToSheet\(entry\)\) return;/);
+  });
 });
 
 describe('wake configuration', () => {

@@ -39,6 +39,34 @@ function redactLogText(value) {
 }
 
 /**
+ * Logs tab keeps wake_up attempts, WARN/ERROR rows, and the migration summary.
+ * Other INFO rows stay in Logger / console only.
+ * @param {Object} entry
+ * @return {boolean}
+ */
+function shouldWriteLogToSheet(entry) {
+  entry = entry || {};
+  var event = String(entry.event || '');
+  var level = String(entry.level || 'INFO').toUpperCase();
+  if (event === 'wake_up' || event === 'migrate_done') return true;
+  return level === 'WARN' || level === 'ERROR';
+}
+
+/**
+ * Write a log line to Apps Script Logger, or console in Node.
+ * @param {string} line
+ */
+function writeLogLine_(line) {
+  if (typeof Logger !== 'undefined' && Logger.log) {
+    Logger.log(line);
+    return;
+  }
+  if (typeof console !== 'undefined' && console.log) {
+    console.log(line);
+  }
+}
+
+/**
  * Normalize a log entry into a sheet row. Sensitive fields are redacted.
  * @param {Object} entry
  * @param {Date|string=} now
@@ -234,6 +262,7 @@ function ensureLogsSheet_(ss) {
  */
 function appendLog_(ss, entry) {
   if (!ss) return;
+  if (!shouldWriteLogToSheet(entry)) return;
   var sheet = ensureLogsSheet_(ss);
   if (!sheet) return;
   var row = buildLogRow(entry);
@@ -322,19 +351,18 @@ function readLastWakeAttemptAt_(ss) {
  */
 function emitLog_(ctx, entry) {
   var safe = entry || {};
-  if (typeof Logger !== 'undefined') {
-    Logger.log(
-      String(safe.level || 'INFO') + ' ' +
-      String(safe.source || 'sync') + ' ' +
-      String(safe.event || '') + ': ' +
-      redactLogText(safe.message || '')
-    );
-  }
+  writeLogLine_(
+    String(safe.level || 'INFO') + ' ' +
+    String(safe.source || 'sync') + ' ' +
+    String(safe.event || '') + ': ' +
+    redactLogText(safe.message || '')
+  );
+  if (!shouldWriteLogToSheet(safe)) return;
   if (ctx && ctx.spreadsheet && typeof appendLog_ === 'function') {
     try {
       appendLog_(ctx.spreadsheet, safe);
     } catch (err) {
-      if (typeof Logger !== 'undefined') Logger.log('Logs write failed.');
+      writeLogLine_('Logs write failed.');
     }
   }
 }
@@ -348,6 +376,7 @@ if (typeof module !== 'undefined' && module.exports) {
     WAKE_COOLDOWN_HOURS: WAKE_COOLDOWN_HOURS,
     HOURLY_ODOMETER_DEDUPE_HOURS: HOURLY_ODOMETER_DEDUPE_HOURS,
     redactLogText: redactLogText,
+    shouldWriteLogToSheet: shouldWriteLogToSheet,
     buildLogRow: buildLogRow,
     pruneLogRows: pruneLogRows,
     shouldKeepLogRow: shouldKeepLogRow,

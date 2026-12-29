@@ -66,4 +66,20 @@ describe('local timezone dates', () => {
     );
     assert.equal(session.date, '2026-12-31');
   });
+
+  it('parses Date objects, ISO strings, and Sheets yyyy-MM-dd HH:mm timestamps', () => {
+    const instant = new Date('2026-12-28T16:11:00.000Z');
+    assert.equal(util.parseDateTime(instant).getTime(), instant.getTime());
+    assert.equal(util.toIsoDate(util.parseDateTime(instant), 'America/Toronto'), '2026-12-28');
+
+    const iso = util.parseDateTime('2026-12-28T16:11:00.000Z');
+    assert.equal(iso.toISOString(), '2026-12-28T16:11:00.000Z');
+
+    const sheetMinute = util.parseDateTime('2026-12-28 11:11');
+    assert.equal(util.toIsoDate(sheetMinute, 'America/Toronto'), '2026-12-28');
+    assert.equal(sheetMinute.toISOString(), '2026-12-28T16:11:00.000Z');
+
+    const sheetSecond = util.parseDateTime('2026-12-28 11:11:00');
+    assert.equal(sheetSecond.toISOString(), '2026-12-28T16:11:00.000Z');
+  });
 });

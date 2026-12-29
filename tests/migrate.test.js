@@ -138,6 +138,18 @@ describe('data migration planners', () => {
     assert.equal(migrate.planTeslaCostFixes(rows, migrate.indexTeslaSessionsById(history)).length, 0);
   });
 
+  it('recomputes odometer dates from Sheets Date objects and yyyy-MM-dd HH:mm text', () => {
+    const rows = [
+      ['2026-01-01', '2026-01-01', 19, '', '', '', '', '', '', 'Manual'],
+      [new Date('2026-12-28T16:11:00.000Z'), '2026-12-29', 1200, 70, 80, 300, 400, 75, 'online', 'tesla'],
+      ['2026-12-28 11:11', '2026-12-29', 1201, 71, 80, 300, 400, 75, 'online', 'tesla']
+    ];
+    const changes = migrate.planDateFixes(rows, 0, 1, 'America/Toronto', migrate.shouldSkipOdometerDateFix);
+    assert.equal(changes.length, 2);
+    assert.equal(changes[0].to, '2026-12-28');
+    assert.equal(changes[1].to, '2026-12-28');
+  });
+
   it('exposes migrateDataFixes on the Charging Summary menu', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
     assert.match(main, /migrateDataFixes/);
